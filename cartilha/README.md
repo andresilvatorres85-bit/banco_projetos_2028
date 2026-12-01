@@ -21,6 +21,8 @@ só para ilustrar; nos IDML as molduras de imagem vêm vazias.
 - Página A4 paisagem (297 × 210 mm), sangria de 3 mm, margens de 12 mm,
   réguas em milímetros, número de página automático (começa em 6).
 - Camadas **Textos**, **Imagens** e **Fundo** (nessa ordem, de cima para baixo).
+- Rodapé com brasão do Exército, "Exército Brasileiro / Braço Forte – Mão Amiga"
+  e número da página.
 - Molduras **nomeadas** (painel Camadas) e com **Rótulo de script** igual à
   coluna da planilha de controle que as alimenta (Janela › Utilitários ›
   Rótulo de script): `Objeto`, `Justificativa do Objeto`, `Beneficiário`,
@@ -28,6 +30,12 @@ só para ilustrar; nos IDML as molduras de imagem vêm vazias.
   `Valor GND3`, `Valor GND4`, `Valor Total`, `Funcional Programática`,
   `Cmdo Mil Área (logo)`, `Foto 1` a `Foto 3` etc.
 - Molduras de imagem configuradas para **Preencher proporcionalmente**.
+- Molduras do **brasão do C Mil A** e do **distintivo da OM** em **forma de
+  escudo** (topo e laterais retos, base curva em ponta): o InDesign recorta a
+  imagem pelo contorno, e só o brasão aparece sobre fundos coloridos, sem as
+  pontas retas do arquivo. Se um brasão tiver outro formato, ajuste os pontos
+  da moldura com a Ferramenta de seleção direta (ou use um PNG com fundo
+  transparente).
 - Amostras CMYK e estilos de parágrafo com prefixo **EB**.
 
 ## Paleta (CMYK) — baixa carga de tinta

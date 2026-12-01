@@ -139,9 +139,47 @@ def poligono(nome, pts, fill, camada="Fundo"):
             "fill": fill, "stroke": None, "peso": 0, "raio": 0}
 
 
-def imagem(nome, x, y, w, h, rotulo, arq, raio=0, borda=0):
-    return {"tipo": "imagem", "nome": nome, "pts": _ret(x, y, w, h), "rotulo": rotulo,
-            "arq": arq, "raio": raio, "borda": borda}
+def imagem(nome, x, y, w, h, rotulo, arq, raio=0, borda=0, escudo=False):
+    return {"tipo": "imagem", "nome": nome, "pts": _escudo(x, y, w, h) if escudo else _ret(x, y, w, h),
+            "rotulo": rotulo, "arq": arq, "raio": 0 if escudo else raio, "borda": borda, "escudo": escudo}
+
+
+# Moldura em forma de ESCUDO para os brasões do C Mil A e das OM: topo e
+# laterais retos e base curva em ponta (curvas de Bézier medidas nos brasões
+# das cartilhas). Recorta a imagem pelo contorno do brasão, sem mostrar as
+# pontas retas do arquivo sobre fundos coloridos. Cada ponto é
+# (x, y, entrada_x, entrada_y, saída_x, saída_y), em frações da caixa.
+ESCUDO = [
+    (0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
+    (1.0, 0.0, 1.0, 0.0, 1.0, 0.0),
+    (1.0, 0.68, 1.0, 0.68, 1.0, 0.87),
+    (0.5, 1.0, 0.72, 0.99, 0.28, 0.99),
+    (0.0, 0.68, 0.0, 0.87, 0.0, 0.68),
+]
+
+
+def _escudo(x, y, w, h, folga=0.005):
+    """Escudo levemente recolhido (folga) para não mostrar o fundo da imagem."""
+    fx = lambda v: x + w * (folga + v * (1 - 2 * folga))
+    fy = lambda v: y + h * (folga + v * (1 - 2 * folga))
+    return [(fx(a), fy(b), fx(c), fy(d), fx(e), fy(f)) for a, b, c, d, e, f in ESCUDO]
+
+
+def _bezier_poligono(pts, passos=16):
+    """Amostra o caminho (com curvas) em pontos, para o clip-path da prévia."""
+    def pt(p):
+        return (p[0], p[1], p[2], p[3], p[4], p[5]) if len(p) == 6 else (p[0], p[1], p[0], p[1], p[0], p[1])
+    P = [pt(p) for p in pts]
+    out = []
+    for i in range(len(P)):
+        a, b = P[i], P[(i + 1) % len(P)]
+        p0, p1, p2, p3 = (a[0], a[1]), (a[4], a[5]), (b[2], b[3]), (b[0], b[1])
+        for k in range(passos):
+            t = k / passos
+            u = 1 - t
+            out.append((u**3 * p0[0] + 3 * u * u * t * p1[0] + 3 * u * t * t * p2[0] + t**3 * p3[0],
+                        u**3 * p0[1] + 3 * u * u * t * p1[1] + 3 * u * t * t * p2[1] + t**3 * p3[1]))
+    return out
 
 
 def texto(nome, x, y, w, h, pars, fill=None, raio=0, inset=0, valign="TopAlign", rotulo=None):
@@ -181,11 +219,11 @@ def modelo_a():
         forma("Fio do rodapé", L, 188, R - L, 0.35, "EB Ouro"),
         *tricolor_h(207.6, 2.4 + BLEED),
         forma("Marcador da página", 271, 190.5, 14, 14, "EB Verde Médio", raio=2),
-        imagem("Logo do C Mil A", L, 8, 19, 26, "Cmdo Mil Área (logo)", "cmila.png"),
+        imagem("Logo do C Mil A", L, 8, 19, 26, "Cmdo Mil Área (logo)", "cmila.png", escudo=True),
         imagem("Foto 1 (destaque)", L, 51, 138, 78, "Foto 1", "foto1.png", raio=3),
         imagem("Foto 2", L, 132, 67.5, 46, "Foto 2", "foto3.png", raio=3),
         imagem("Foto 3", L + 70.5, 132, 67.5, 46, "Foto 3", "foto2.png", raio=3),
-        imagem("Distintivo da OM", D + 3.5, 88.5, 11.5, 16, "Beneficiário (distintivo)", "om.png"),
+        imagem("Distintivo da OM", D + 3.5, 88.5, 11.5, 16, "Beneficiário (distintivo)", "om.png", escudo=True),
         imagem("Brasão EB", L, 191, 9, 12.5, "Brasão EB", "brasao.png"),
         texto("Chamada", 37, 9, 205, 5, [("EB Chamada", "Emenda parlamentar · Banco de Projetos")]),
         texto("Título", 37, 15, 205, 17, [("EB Título", EX["titulo"])], rotulo=COL["titulo"]),
@@ -209,8 +247,6 @@ def modelo_a():
         texto("Legenda das imagens", L, 179.5, 138, 4, [("EB Legenda Imagem", "Imagens ilustrativas.")]),
         texto("Rodapé EB", L + 11, 192.2, 80, 4.2, [("EB Rodapé Forte", "Exército Brasileiro")]),
         texto("Rodapé lema", L + 11, 196.6, 80, 4.2, [("EB Rodapé", "Braço Forte – Mão Amiga")]),
-        texto("Rodapé centro", 90, 195, 117, 4.2,
-              [("EB Rodapé Centro", "Banco de Projetos de Emendas Parlamentares · PLOA 2028")]),
         texto("Número da página", 271, 190.5, 14, 14, [("EB Nº Página", PAGINA)], valign="CenterAlign"),
     ]
     return el, estilos()
@@ -247,7 +283,7 @@ def modelo_b():
         imagem("Foto 3", 108, 156, 52, 36, "Foto 3", "foto2.png", raio=2, borda=1.4),
         texto("Legenda das imagens", 4, 203, 100, 4, [("EB Legenda Imagem", "Imagens ilustrativas.")]),
         # cabeçalho da coluna
-        imagem("Logo do C Mil A", X, 11, 14, 19.5, "Cmdo Mil Área (logo)", "cmila.png"),
+        imagem("Logo do C Mil A", X, 11, 14, 19.5, "Cmdo Mil Área (logo)", "cmila.png", escudo=True),
         texto("Chamada", X + 17, 12, 66, 4.5, [("EB Chamada", "Banco de Projetos")]),
         texto("Município", X + 17, 17.5, W - 17, 9, [("EB Município", EX["municipio"])], rotulo=COL["municipio"]),
         texto("Selo PLOA 2028", 257, 10.5, 28, 7, [("EB Selo Ano", "PLOA 2028")], fill="EB Ouro", raio=3.5,
@@ -258,7 +294,7 @@ def modelo_b():
         texto("Objetivo", X, 70, W, 31.5, [("EB Objetivo", EX["objetivo"])], rotulo=COL["objetivo"]),
         # OM beneficiada
         forma("Cartão da OM", X, 104, W, 17, "EB Verde Claro", raio=2),
-        imagem("Distintivo da OM", X + 2.5, 105.5, 10, 14, "Beneficiário (distintivo)", "om.png"),
+        imagem("Distintivo da OM", X + 2.5, 105.5, 10, 14, "Beneficiário (distintivo)", "om.png", escudo=True),
         texto("Rótulo OM", X + 15, 106, W - 17.5, 4, [("EB Rótulo", "OM beneficiada")]),
         texto("OM beneficiada", X + 15, 110.3, W - 17.5, 9.5, [("EB OM", EX["om"])], rotulo=COL["om"]),
         # classificação orçamentária
@@ -316,7 +352,7 @@ def modelo_c():
         poligono("Diagonal verde", [(199, -BLEED), (PAGE_W + BLEED, -BLEED), (PAGE_W + BLEED, 64), (177, 64)],
                  "EB Verde Médio"),
         *tricolor_h(64, 1.4),
-        imagem("Logo do C Mil A", L, 9, 15, 21, "Cmdo Mil Área (logo)", "cmila.png"),
+        imagem("Logo do C Mil A", L, 9, 15, 21, "Cmdo Mil Área (logo)", "cmila.png", escudo=True),
         texto("Chamada", 31, 10, 135, 5, [("EB Chamada", "Banco de Projetos · Emenda parlamentar")]),
         forma("Chip do município", 31, 17.5, 92, 6.5, "EB Verde Claro", raio=3.25),
         texto("Município", 34, 17.5, 88, 6.5, [("EB Chip", EX["municipio"])], valign="CenterAlign",
@@ -337,7 +373,7 @@ def modelo_c():
         texto("Rótulo Objetivo", L, 127, 140, 4, [("EB Rótulo", "Objetivo")]),
         texto("Objetivo", L, 131.5, 140, 27, [("EB Objetivo", EX["objetivo"])], rotulo=COL["objetivo"]),
         forma("Cartão da OM", L, 161, 140, 18, "EB Verde Claro", raio=2),
-        imagem("Distintivo da OM", L + 2.5, 162.5, 10.5, 15, "Beneficiário (distintivo)", "om.png"),
+        imagem("Distintivo da OM", L + 2.5, 162.5, 10.5, 15, "Beneficiário (distintivo)", "om.png", escudo=True),
         texto("Rótulo OM", L + 16, 163, 121, 4, [("EB Rótulo", "OM beneficiada")]),
         texto("OM beneficiada", L + 16, 167.3, 121, 10, [("EB OM", EX["om"])], rotulo=COL["om"]),
         # coluna direita: classificação orçamentária e valores (mesma disposição do modelo B)
@@ -360,8 +396,6 @@ def modelo_c():
         imagem("Brasão EB", L, 197.5, 8, 11, "Brasão EB", "brasao.png"),
         texto("Rodapé EB", L + 10, 199, 80, 4, [("EB Rodapé Forte", "Exército Brasileiro")]),
         texto("Rodapé lema", L + 10, 203.2, 80, 4, [("EB Rodapé", "Braço Forte – Mão Amiga")]),
-        texto("Rodapé centro", 90, 201, 117, 4.2,
-              [("EB Rodapé Centro", "Banco de Projetos de Emendas Parlamentares · PLOA 2028")]),
         texto("Número da página", 274, 197.5, 11, 11, [("EB Nº Página", PAGINA)], valign="CenterAlign"),
     ]
     return el, est
@@ -395,10 +429,13 @@ def _cor(nome):
 
 def _geom(pts):
     y0 = PAGE_H * MM / 2
-    linhas = "".join(
-        f'<PathPointType Anchor="{_num(x * MM)} {_num(y * MM - y0)}" '
-        f'LeftDirection="{_num(x * MM)} {_num(y * MM - y0)}" '
-        f'RightDirection="{_num(x * MM)} {_num(y * MM - y0)}"/>' for x, y in pts)
+    c = lambda x, y: f"{_num(x * MM)} {_num(y * MM - y0)}"
+    linhas = ""
+    for p in pts:
+        x, y = p[0], p[1]
+        lx, ly, rx, ry = p[2:6] if len(p) == 6 else (x, y, x, y)
+        linhas += (f'<PathPointType Anchor="{c(x, y)}" LeftDirection="{c(lx, ly)}" '
+                   f'RightDirection="{c(rx, ry)}"/>')
     return ('<PathGeometry><GeometryPathType PathOpen="false"><PathPointArray>'
             f"{linhas}</PathPointArray></GeometryPathType></PathGeometry>")
 
@@ -436,14 +473,15 @@ def gerar_idml(layout, est, destino: Path, titulo: str):
             borda = (f'StrokeColor="Color/Paper" StrokeWeight="{_num(e["borda"] * MM)}" '
                      f'StrokeAlignment="InsideAlignment"' if e["borda"]
                      else 'StrokeColor="Swatch/None" StrokeWeight="0"')
+            tag = "Polygon" if e.get("escudo") else "Rectangle"
             itens.append(
-                f'<Rectangle Self="uI{n}" Name={quoteattr(e["nome"])} ContentType="GraphicType" '
+                f'<{tag} Self="uI{n}" Name={quoteattr(e["nome"])} ContentType="GraphicType" '
                 f'ItemLayer="{camada_id["Imagens"]}" Visible="true" Locked="false" '
                 f'FillColor="Swatch/None" {borda} '
                 f'AppliedObjectStyle="ObjectStyle/$ID/[Normal Graphics Frame]" '
                 f'ItemTransform="1 0 0 1 0 0"{_cantos(e["raio"])}>{_props(e["pts"], e["rotulo"])}'
                 f'<FrameFittingOption FittingOnEmptyFrame="FillProportionally" '
-                f'FittingAlignment="CenterAnchor"/></Rectangle>')
+                f'FittingAlignment="CenterAnchor"/></{tag}>')
         else:
             sid = f"uS{n}"
             inset = _num(e["inset"] * MM)
@@ -657,10 +695,15 @@ def gerar_previa(layout, est, destino: Path, imagens: Path | None, titulo: str, 
                         f'border-radius:{e["raio"]}mm;box-sizing:border-box"></div>')
         elif e["tipo"] == "imagem":
             src = (imagens / e["arq"]).resolve() if imagens else None
-            ajuste = "contain" if e["arq"] in ("cmila.png", "om.png", "brasao.png") else "cover"
+            ajuste = ("100% 100%" if e.get("escudo") else
+                      "contain" if e["arq"] == "brasao.png" else "cover")
             fundo = (f"background:url('{src.as_uri()}') center/{ajuste} no-repeat"
                      if src and src.exists() else "background:#dcd9cf")
             borda = f"box-shadow:inset 0 0 0 {e['borda']}mm #fff;" if e["borda"] else ""
+            if e.get("escudo"):
+                borda += "clip-path:polygon(" + ",".join(
+                    f"{(px - x) / w * 100:.3f}% {(py - y) / h * 100:.3f}%"
+                    for px, py in _bezier_poligono(e["pts"])) + ");"
             divs.append(f'<div title="{html.escape(e["nome"])}" style="{caixa}{fundo};{borda}'
                         f'border-radius:{e["raio"]}mm"></div>')
         else:
