@@ -1,169 +1,358 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Gera o MODELO DA PÁGINA DE PROJETO da cartilha do PLOA 2028 em IDML
-(InDesign Markup Language), editável no Adobe InDesign, e uma prévia HTML
-com o mesmo layout.
+Gera os MODELOS DA PÁGINA DE PROJETO da cartilha do PLOA 2028 em IDML
+(InDesign Markup Language), editáveis no Adobe InDesign, e prévias HTML com
+o mesmo layout.
 
-  python3 cartilha/gerar_modelo_pagina.py                 # gera o .idml
-  python3 cartilha/gerar_modelo_pagina.py --previa x.html --imagens pasta/
+  python3 cartilha/gerar_modelo_pagina.py                       # gera os 3 .idml
+  python3 cartilha/gerar_modelo_pagina.py --previas pasta/ --imagens imgs/
 
-O IDML abre no InDesign (Arquivo > Abrir) como documento novo; salve-o como
-.indd. Ele traz:
-  - página A4 paisagem (297 × 210 mm), sangria de 3 mm, réguas em mm;
-  - camadas "Fundo", "Imagens" e "Textos";
-  - amostras CMYK nomeadas "EB …" e estilos de parágrafo "EB …";
-  - molduras nomeadas (painel Camadas) e com Rótulo de Script igual à
-    coluna da planilha de controle que as alimenta (Janela > Utilitários >
-    Rótulo de script), prontas para Mesclagem de Dados ou automação;
-  - número de página automático no rodapé.
+Modelos:
+  A  Institucional  — evolução do primeiro modelo, com cabeçalho claro.
+  B  Editorial      — foto sangrada em meia página, título grande e o valor
+                      total como número de impacto.
+  C  Painel         — faixa diagonal com o valor total, tira de 3 fotos e
+                      dados em blocos tipo infográfico.
 
-Todas as medidas estão em milímetros nas listas abaixo: altere aqui e gere
-de novo, ou edite direto no InDesign.
+Todos usam a mesma paleta de BAIXA CARGA DE TINTA: fundos claros ou tintas
+suaves; cores médias só em blocos pequenos; tons escuros apenas em texto.
+
+Cada IDML abre no InDesign (Arquivo > Abrir) como documento novo; salve como
+.indd. Traz página A4 paisagem com sangria de 3 mm, réguas em mm, camadas
+"Fundo", "Imagens" e "Textos", amostras CMYK e estilos de parágrafo "EB",
+molduras nomeadas e com Rótulo de Script igual à coluna da planilha de
+controle que as alimenta, e número de página automático.
 """
 
 import argparse
+import copy
 import html
+import unicodedata
 import zipfile
 from pathlib import Path
 from xml.sax.saxutils import escape, quoteattr
 
-MM = 72 / 25.4                      # pontos por milímetro
-PAGE_W, PAGE_H = 297.0, 210.0       # A4 paisagem
+MM = 72 / 25.4
+PAGE_W, PAGE_H = 297.0, 210.0
 BLEED = 3.0
 MARGEM = 12.0
 DOM = "18.0"
+L, R = MARGEM, PAGE_W - MARGEM
 
 # ---------------------------------------------------------------------------
-# Identidade visual (CMYK para impressão; RGB só para a prévia)
+# Paleta de baixa carga de tinta (CMYK para impressão; RGB só para a prévia)
+# TAC = soma C+M+Y+K. Áreas grandes só com TAC baixo.
 # ---------------------------------------------------------------------------
 CORES = {
-    #  nome                      CMYK               RGB (prévia)
-    "EB Verde Escuro":     ((88, 50, 80, 60), "#0c2b22"),
-    "EB Verde":            ((85, 35, 75, 25), "#1f6a50"),
-    "EB Verde Claro":      ((12, 0, 10, 0),   "#e3efe8"),
-    "EB Verde Texto Claro": ((20, 0, 15, 0),  "#cfe3d8"),
-    "EB Verde Bandeira":   ((95, 15, 100, 5), "#00923f"),
-    "EB Ouro":             ((5, 25, 90, 0),   "#e8be30"),
-    "EB Azul":             ((100, 75, 10, 5), "#1d4f91"),
-    "EB Papel":            ((3, 3, 8, 0),     "#f6f4ee"),
-    "EB Texto":            ((75, 55, 65, 70), "#14211b"),
-    "EB Cinza":            ((45, 30, 40, 10), "#6e7a73"),
+    "EB Verde":          ((80, 25, 70, 10), "#2f7c5a"),   # TAC 185 — texto e detalhes
+    "EB Verde Médio":    ((65, 10, 55, 0),  "#4fa57f"),   # TAC 130 — blocos pequenos
+    "EB Verde Claro":    ((12, 0, 10, 0),   "#e3f0e8"),   # TAC 22  — fundos
+    "EB Verde Bandeira": ((90, 5, 100, 0),  "#159a48"),   # filetes
+    "EB Ouro":           ((0, 25, 90, 0),   "#f2bd2c"),   # TAC 115
+    "EB Ouro Claro":     ((0, 6, 30, 0),    "#fcefc6"),   # TAC 36  — fundos
+    "EB Azul":           ((90, 55, 0, 0),   "#2368b0"),   # filetes e detalhes
+    "EB Azul Claro":     ((15, 5, 0, 0),    "#dceaf6"),   # TAC 20  — fundos
+    "EB Areia":          ((3, 4, 12, 0),    "#f7f3e6"),   # TAC 19  — fundos
+    "EB Texto":          ((70, 50, 60, 55), "#25342d"),   # só texto
+    "EB Cinza":          ((45, 30, 40, 5),  "#7a857e"),   # texto secundário
 }
 RGB = {k: v[1] for k, v in CORES.items()}
 RGB["Paper"] = "#ffffff"
 
 # ---------------------------------------------------------------------------
-# Estilos de parágrafo (fontes já usadas nas cartilhas: Montserrat e Calibri)
+# Estilos de parágrafo: fonte, estilo, corpo, entrelinha, cor, alinhamento, extras
+# (Montserrat e Calibri já são usadas nas cartilhas)
 # ---------------------------------------------------------------------------
-ESTILOS = {
-    # nome: fonte, estilo, corpo(pt), entrelinha(pt), cor, alinhamento, extras
-    "EB Chamada":        ("Montserrat", "SemiBold", 7.5, 9, "EB Ouro", "LeftAlign", {"Tracking": 150, "Capitalization": "AllCaps"}),
-    "EB Título":         ("Montserrat", "Bold", 18, 20.5, "Paper", "LeftAlign", {"Capitalization": "AllCaps", "Hyphenation": "false"}),
-    # para títulos que não cabem em 2 linhas no estilo acima (≈ acima de 90 caracteres)
-    "EB Título Longo":   ("Montserrat", "Bold", 15, 17, "Paper", "LeftAlign", {"Capitalization": "AllCaps", "Hyphenation": "false"}),
-    "EB Município":      ("Montserrat", "SemiBold", 9, 11, "EB Verde Texto Claro", "LeftAlign", {"Tracking": 40, "Capitalization": "AllCaps"}),
-    "EB Selo PLOA":      ("Montserrat", "SemiBold", 7, 8.5, "Paper", "CenterAlign", {"Tracking": 300}),
-    "EB Selo Ano":       ("Montserrat", "ExtraBold", 22, 22, "EB Ouro", "CenterAlign", {}),
-    "EB Rótulo":         ("Montserrat", "Bold", 7.5, 9, "EB Verde", "LeftAlign", {"Tracking": 120, "Capitalization": "AllCaps"}),
+CAIXA = {"Capitalization": "AllCaps"}
+ESTILOS_BASE = {
+    "EB Chamada":        ("Montserrat", "SemiBold", 7.5, 9, "EB Azul", "LeftAlign", {"Tracking": 150, **CAIXA}),
+    "EB Título":         ("Montserrat", "Bold", 18, 20.5, "EB Verde", "LeftAlign", {"Hyphenation": "false", **CAIXA}),
+    "EB Título Longo":   ("Montserrat", "Bold", 15, 17, "EB Verde", "LeftAlign", {"Hyphenation": "false", **CAIXA}),
+    "EB Município":      ("Montserrat", "SemiBold", 9, 11, "EB Texto", "LeftAlign", {"Tracking": 40, **CAIXA}),
+    "EB Selo PLOA":      ("Montserrat", "SemiBold", 7, 8.5, "EB Texto", "CenterAlign", {"Tracking": 300}),
+    "EB Selo Ano":       ("Montserrat", "ExtraBold", 22, 22, "EB Texto", "CenterAlign", {}),
+    "EB Rótulo":         ("Montserrat", "Bold", 7.5, 9, "EB Verde", "LeftAlign", {"Tracking": 120, **CAIXA}),
     "EB Objetivo":       ("Calibri", "Regular", 11, 13.5, "EB Texto", "LeftJustified", {"Hyphenation": "false"}),
     "EB OM":             ("Montserrat", "SemiBold", 9, 11, "EB Texto", "LeftAlign", {"Hyphenation": "false"}),
-    "EB Célula Rótulo":  ("Montserrat", "SemiBold", 6.5, 8, "EB Cinza", "LeftAlign", {"Tracking": 80, "Capitalization": "AllCaps", "SpaceAfter": 1.5}),
+    "EB Célula Rótulo":  ("Montserrat", "SemiBold", 6.5, 8, "EB Cinza", "LeftAlign", {"Tracking": 80, "SpaceAfter": 1.5, **CAIXA}),
     "EB Célula Valor":   ("Montserrat", "Bold", 12, 14, "EB Texto", "LeftAlign", {}),
     "EB Célula Valor Menor": ("Montserrat", "Bold", 9, 11, "EB Texto", "LeftAlign", {"Hyphenation": "false"}),
-    "EB Total Rótulo":   ("Montserrat", "Bold", 7.5, 9, "EB Ouro", "LeftAlign", {"Tracking": 150, "Capitalization": "AllCaps", "SpaceAfter": 1}),
+    "EB Total Rótulo":   ("Montserrat", "Bold", 7.5, 9, "Paper", "LeftAlign", {"Tracking": 150, "SpaceAfter": 1, **CAIXA}),
     "EB Total Valor":    ("Montserrat", "ExtraBold", 20, 22, "Paper", "LeftAlign", {}),
     "EB Legenda Imagem": ("Calibri", "Italic", 7, 8.5, "EB Cinza", "RightAlign", {}),
-    "EB Rodapé Forte":   ("Montserrat", "Bold", 7.5, 9, "EB Verde Escuro", "LeftAlign", {"Tracking": 60, "Capitalization": "AllCaps"}),
+    "EB Rodapé Forte":   ("Montserrat", "Bold", 7.5, 9, "EB Verde", "LeftAlign", {"Tracking": 60, **CAIXA}),
     "EB Rodapé":         ("Calibri", "Italic", 7.5, 9, "EB Cinza", "LeftAlign", {}),
     "EB Rodapé Centro":  ("Montserrat", "Medium", 7, 9, "EB Cinza", "CenterAlign", {"Tracking": 40}),
     "EB Nº Página":      ("Montserrat", "Bold", 11, 13, "Paper", "CenterAlign", {}),
 }
+PAGINA = "\x00PAGINA\x00"
 
-PAGINA = "\x00PAGINA\x00"   # marcador do número de página automático
+
+def estilos(**trocas):
+    """Cópia dos estilos-base com ajustes: nome=(campo=valor, ...) ou tupla nova."""
+    est = copy.deepcopy(ESTILOS_BASE)
+    campos = ["fonte", "estilo", "corpo", "entre", "cor", "alin", "extra"]
+    # nomes de argumento passam por NFKC no Python ("º" vira "o"): compara normalizado
+    por_nfkc = {unicodedata.normalize("NFKC", k): k for k in est}
+    for nome, val in trocas.items():
+        nome = nome.replace("_", " ")
+        nome = por_nfkc.get(unicodedata.normalize("NFKC", nome), nome)
+        if isinstance(val, tuple):
+            est[nome] = val
+        else:
+            atual = list(est[nome])
+            for k, v in val.items():
+                atual[campos.index(k)] = v
+            est[nome] = tuple(atual)
+    return est
+
+
+# Texto de exemplo (projeto real da cartilha do Acre) e colunas da planilha
+EX = {
+    "titulo": "Ônibus e equipamentos de apoio",
+    "municipio": "Município: Cruzeiro do Sul - AC",
+    "objetivo": ("Apoiar o transporte dos militares da Unidade para missões e realização de "
+                 "Ações Cívico-Sociais (ACISO) ou em ações junto à Defesa Civil."),
+    "om": ("Comando de Fronteira Juruá / 61º Batalhão de Infantaria de Selva "
+           "(Cmdo Fron Juruá / 61º BIS)"),
+    "uo": "52121 - Comando do Exército", "acao": "21A0", "mod": "90",
+    "funcao": "05", "subfuncao": "153", "programa": "6112",
+    "gnd3": "-", "gnd4": "R$ 982.000,00", "total": "R$ 982.000,00",
+    "funcional": "10.52121.05.153.6112.21A0.0000",
+}
+COL = {"titulo": "Objeto", "municipio": "Cidade + Estado", "objetivo": "Justificativa do Objeto",
+       "om": "Beneficiário", "uo": "Funcional Programática (UO)", "acao": "Ação",
+       "mod": "(fixo: 90)", "funcao": "Função", "subfuncao": "Subfunção", "programa": "Programa",
+       "gnd3": "Valor GND3", "gnd4": "Valor GND4", "total": "Valor Total",
+       "funcional": "Funcional Programática"}
+
+
+# Construtores de elementos (medidas em mm, origem no canto superior esquerdo)
+def forma(nome, x, y, w, h, fill=None, stroke=None, peso=0, raio=0, camada="Fundo"):
+    return {"tipo": "forma", "nome": nome, "camada": camada, "pts": _ret(x, y, w, h),
+            "fill": fill, "stroke": stroke, "peso": peso, "raio": raio}
+
+
+def poligono(nome, pts, fill, camada="Fundo"):
+    return {"tipo": "forma", "nome": nome, "camada": camada, "pts": pts,
+            "fill": fill, "stroke": None, "peso": 0, "raio": 0}
+
+
+def imagem(nome, x, y, w, h, rotulo, arq, raio=0, borda=0):
+    return {"tipo": "imagem", "nome": nome, "pts": _ret(x, y, w, h), "rotulo": rotulo,
+            "arq": arq, "raio": raio, "borda": borda}
+
+
+def texto(nome, x, y, w, h, pars, fill=None, raio=0, inset=0, valign="TopAlign", rotulo=None):
+    return {"tipo": "texto", "nome": nome, "pts": _ret(x, y, w, h), "pars": pars,
+            "fill": fill, "raio": raio, "inset": inset, "valign": valign, "rotulo": rotulo}
+
+
+def _ret(x, y, w, h):
+    return [(x, y), (x, y + h), (x + w, y + h), (x + w, y)]
+
+
+def celula(nome, x, y, w, h, rot, chave, valor_est="EB Célula Valor", **kw):
+    return texto(f"Célula {nome}", x, y, w, h, [("EB Célula Rótulo", rot), (valor_est, EX[chave])],
+                 rotulo=COL[chave], **kw)
+
+
+def tricolor_h(y, h, x0=-BLEED, x1=PAGE_W + BLEED, cortes=(170, 240)):
+    a, b = cortes
+    return [forma("Filete verde", x0, y, a - x0, h, "EB Verde Bandeira"),
+            forma("Filete ouro", a, y, b - a, h, "EB Ouro"),
+            forma("Filete azul", b, y, x1 - b, h, "EB Azul")]
+
 
 # ---------------------------------------------------------------------------
-# Layout (mm, origem no canto superior esquerdo da página)
-#   ("forma", nome, camada, x, y, w, h, {fill, stroke, raio})
-#   ("imagem", nome, x, y, w, h, raio, rótulo, arquivo_previa)
-#   ("texto", nome, x, y, w, h, [(estilo, texto)], {fill, raio, inset, valign, rotulo})
+# MODELO A — Institucional (evolução do primeiro modelo, cabeçalho claro)
 # ---------------------------------------------------------------------------
-L, R = MARGEM, PAGE_W - MARGEM           # 12 … 285
-COL_D = 158.0                            # coluna direita (dados)
-W_D = R - COL_D                          # 127
-G = 1.5                                  # calha das células
-CEL3 = (W_D - 2 * G) / 3
-CEL2 = (W_D - G) / 2
+def modelo_a():
+    D, W = 158.0, R - 158.0
+    G = 1.5
+    c3, c2 = (W - 2 * G) / 3, (W - G) / 2
+    cel = dict(fill="EB Areia", raio=1.5, inset=2.5, valign="CenterAlign")
+    el = [
+        forma("Faixa do cabeçalho", -BLEED, -BLEED, PAGE_W + 2 * BLEED, 42 + BLEED, "EB Verde Claro"),
+        *tricolor_h(42, 1.6),
+        forma("Selo PLOA", 250, 10, 35, 21, "EB Ouro", raio=2.5),
+        forma("Cartão da OM", D, 87, W, 19, "EB Verde Claro", raio=2),
+        forma("Fio do rodapé", L, 188, R - L, 0.35, "EB Ouro"),
+        *tricolor_h(207.6, 2.4 + BLEED),
+        forma("Marcador da página", 271, 190.5, 14, 14, "EB Verde Médio", raio=2),
+        imagem("Logo do C Mil A", L, 8, 19, 26, "Cmdo Mil Área (logo)", "cmila.png"),
+        imagem("Foto 1 (destaque)", L, 51, 138, 78, "Foto 1", "foto1.png", raio=3),
+        imagem("Foto 2", L, 132, 67.5, 46, "Foto 2", "foto3.png", raio=3),
+        imagem("Foto 3", L + 70.5, 132, 67.5, 46, "Foto 3", "foto2.png", raio=3),
+        imagem("Distintivo da OM", D + 3.5, 88.5, 11.5, 16, "Beneficiário (distintivo)", "om.png"),
+        imagem("Brasão EB", L, 191, 9, 12.5, "Brasão EB", "brasao.png"),
+        texto("Chamada", 37, 9, 205, 5, [("EB Chamada", "Emenda parlamentar · Banco de Projetos")]),
+        texto("Título", 37, 15, 205, 17, [("EB Título", EX["titulo"])], rotulo=COL["titulo"]),
+        texto("Município", 37, 33, 205, 5.5, [("EB Município", EX["municipio"])], rotulo=COL["municipio"]),
+        texto("Selo PLOA (texto)", 250, 10, 35, 21, [("EB Selo PLOA", "PLOA"), ("EB Selo Ano", "2028")],
+              valign="CenterAlign"),
+        texto("Rótulo Objetivo", D, 51, W, 4.5, [("EB Rótulo", "Objetivo")]),
+        texto("Objetivo", D, 56, W, 29.5, [("EB Objetivo", EX["objetivo"])], rotulo=COL["objetivo"]),
+        texto("Rótulo OM", D + 18, 89, W - 21, 4.5, [("EB Rótulo", "OM beneficiada")]),
+        texto("OM beneficiada", D + 18, 93.5, W - 21, 12, [("EB OM", EX["om"])], rotulo=COL["om"]),
+        celula("UO", D, 108, c3, 17, "Unidade orçamentária", "uo", "EB Célula Valor Menor", **cel),
+        celula("Ação", D + c3 + G, 108, c3, 17, "Ação", "acao", **cel),
+        celula("Modalidade", D + 2 * (c3 + G), 108, c3, 17, "Modalidade de aplicação", "mod", **cel),
+        celula("Função", D, 126.5, c3, 15, "Função", "funcao", **cel),
+        celula("Subfunção", D + c3 + G, 126.5, c3, 15, "Subfunção", "subfuncao", **cel),
+        celula("Programa", D + 2 * (c3 + G), 126.5, c3, 15, "Programa", "programa", **cel),
+        celula("GND3", D, 143, c2, 15, "GND3 · custeio", "gnd3", **cel),
+        celula("GND4", D + c2 + G, 143, c2, 15, "GND4 · investimento", "gnd4", **cel),
+        texto("Valor total", D, 159.5, W, 18.5, [("EB Total Rótulo", "Valor total"), ("EB Total Valor", EX["total"])],
+              fill="EB Verde Médio", raio=2, inset=3.5, valign="CenterAlign", rotulo=COL["total"]),
+        texto("Legenda das imagens", L, 179.5, 138, 4, [("EB Legenda Imagem", "Imagens ilustrativas.")]),
+        texto("Rodapé EB", L + 11, 192.2, 80, 4.2, [("EB Rodapé Forte", "Exército Brasileiro")]),
+        texto("Rodapé lema", L + 11, 196.6, 80, 4.2, [("EB Rodapé", "Braço Forte – Mão Amiga")]),
+        texto("Rodapé centro", 90, 195, 117, 4.2,
+              [("EB Rodapé Centro", "Banco de Projetos de Emendas Parlamentares · PLOA 2028")]),
+        texto("Número da página", 271, 190.5, 14, 14, [("EB Nº Página", PAGINA)], valign="CenterAlign"),
+    ]
+    return el, estilos()
 
-LAYOUT = [
-    # ---- Fundo -------------------------------------------------------------
-    ("forma", "Faixa do cabeçalho", "Fundo", -BLEED, -BLEED, PAGE_W + 2 * BLEED, 42 + BLEED, {"fill": "EB Verde Escuro"}),
-    ("forma", "Filete verde", "Fundo", -BLEED, 42, 170 + BLEED, 1.6, {"fill": "EB Verde Bandeira"}),
-    ("forma", "Filete ouro", "Fundo", 170, 42, 70, 1.6, {"fill": "EB Ouro"}),
-    ("forma", "Filete azul", "Fundo", 240, 42, 57 + BLEED, 1.6, {"fill": "EB Azul"}),
-    ("forma", "Selo PLOA (contorno)", "Fundo", 250, 10, 35, 21, {"stroke": "EB Ouro", "peso": 0.75, "raio": 2.5}),
-    ("forma", "Cartão da OM", "Fundo", COL_D, 87, W_D, 19, {"fill": "EB Verde Claro", "raio": 2}),
-    ("forma", "Fio do rodapé", "Fundo", L, 188, R - L, 0.35, {"fill": "EB Ouro"}),
-    ("forma", "Rodapé verde", "Fundo", -BLEED, 207.6, 170 + BLEED, 2.4 + BLEED, {"fill": "EB Verde Bandeira"}),
-    ("forma", "Rodapé ouro", "Fundo", 170, 207.6, 70, 2.4 + BLEED, {"fill": "EB Ouro"}),
-    ("forma", "Rodapé azul", "Fundo", 240, 207.6, 57 + BLEED, 2.4 + BLEED, {"fill": "EB Azul"}),
-    ("forma", "Marcador da página", "Fundo", 271, 190.5, 14, 14, {"fill": "EB Verde Escuro", "raio": 2}),
 
-    # ---- Imagens -----------------------------------------------------------
-    ("imagem", "Logo do C Mil A", L, 8, 19, 26, 0, "Cmdo Mil Área (logo)", "cmila.png"),
-    ("imagem", "Foto 1 (destaque)", L, 51, 138, 78, 3, "Foto 1", "foto1.png"),
-    ("imagem", "Foto 2", L, 132, (138 - 3) / 2, 46, 3, "Foto 2", "foto3.png"),
-    ("imagem", "Foto 3", L + (138 + 3) / 2, 132, (138 - 3) / 2, 46, 3, "Foto 3", "foto2.png"),
-    ("imagem", "Distintivo da OM", COL_D + 3.5, 88.5, 11.5, 16, 0, "Beneficiário (distintivo)", "om.png"),
-    ("imagem", "Brasão EB", L, 191, 9, 12.5, 0, "Brasão EB", "brasao.png"),
+# ---------------------------------------------------------------------------
+# MODELO B — Editorial (foto sangrada, título grande, valor como número de impacto)
+# ---------------------------------------------------------------------------
+def modelo_b():
+    X, W = 168.0, R - 168.0          # coluna de texto: 168–285 (117 mm)
+    c3 = (W - 3) / 3
+    est = estilos(
+        EB_Título=("Montserrat", "ExtraBold", 21, 23.5, "EB Verde", "LeftAlign", {"Hyphenation": "false", **CAIXA}),
+        EB_Título_Longo=("Montserrat", "ExtraBold", 17, 19.5, "EB Verde", "LeftAlign", {"Hyphenation": "false", **CAIXA}),
+        EB_Objetivo={"corpo": 10.5, "entre": 13},
+        EB_Município={"cor": "EB Verde", "corpo": 8, "entre": 10},
+        EB_Total_Rótulo={"cor": "EB Ouro"},
+        EB_Total_Valor=("Montserrat", "ExtraBold", 30, 32, "EB Verde", "LeftAlign", {}),
+        EB_Nº_Página={"cor": "EB Verde", "alin": "RightAlign"},
+        EB_Legenda_Imagem={"cor": "Paper", "alin": "LeftAlign"},
+    )
+    est["EB Marca Ano"] = ("Montserrat", "ExtraBold", 100, 100, "EB Verde Claro", "RightAlign", {"Tracking": -20})
+    est["EB GND Linha"] = ("Montserrat", "Medium", 8, 10, "EB Texto", "LeftAlign", {})
+    el = [
+        texto("Marca d'água 2028", 150, 150, 150, 50, [("EB Marca Ano", "2028")], valign="BottomAlign"),
+        forma("Faixa vertical verde", 141, -BLEED, 1.8, 100 + BLEED, "EB Verde Bandeira"),
+        forma("Faixa vertical ouro", 141, 100, 1.8, 50, "EB Ouro"),
+        forma("Faixa vertical azul", 141, 150, 1.8, 60 + BLEED, "EB Azul"),
+        forma("Destaque sob o título", X, 66, 22, 1.4, "EB Ouro"),
+        forma("Barra da OM", X, 104, 1.2, 17, "EB Verde Médio"),
+        forma("Fio dados 1", X, 125.5, W, 0.3, "EB Verde Claro"),
+        forma("Fio dados 2", X, 139.5, W, 0.3, "EB Verde Claro"),
+        forma("Fio dados 3", X, 153.5, W, 0.3, "EB Verde Claro"),
+        forma("Fio do rodapé", X, 199, W, 0.3, "EB Ouro"),
+        imagem("Foto 1 (sangrada)", -BLEED, -BLEED, 141 + BLEED, PAGE_H + 2 * BLEED, "Foto 1", "foto1.png"),
+        imagem("Foto 2", 108, 116, 52, 36, "Foto 2", "foto3.png", raio=2, borda=1.4),
+        imagem("Foto 3", 108, 156, 52, 36, "Foto 3", "foto2.png", raio=2, borda=1.4),
+        imagem("Logo do C Mil A", X, 11, 14, 19.5, "Cmdo Mil Área (logo)", "cmila.png"),
+        imagem("Distintivo da OM", 272, 103.5, 13, 18, "Beneficiário (distintivo)", "om.png"),
+        imagem("Brasão EB", X, 201, 6, 8.3, "Brasão EB", "brasao.png"),
+        texto("Chamada", X + 17, 12, W - 17, 4.5, [("EB Chamada", "Banco de Projetos · PLOA 2028")]),
+        texto("Município", X + 17, 17.5, W - 17, 9, [("EB Município", EX["municipio"])], rotulo=COL["municipio"]),
+        texto("Título", X, 36, W, 29, [("EB Título", EX["titulo"])], valign="BottomAlign", rotulo=COL["titulo"]),
+        texto("Objetivo", X, 70, W, 31.5, [("EB Objetivo", EX["objetivo"])], rotulo=COL["objetivo"]),
+        texto("Rótulo OM", X + 4, 104, W - 22, 4.5, [("EB Rótulo", "OM beneficiada")]),
+        texto("OM beneficiada", X + 4, 109, W - 22, 12.5, [("EB OM", EX["om"])], rotulo=COL["om"]),
+        celula("UO", X, 127, W, 11.5, "Unidade orçamentária", "uo", "EB Célula Valor Menor", valign="CenterAlign"),
+        celula("Ação", X, 141, c3, 11.5, "Ação", "acao", valign="CenterAlign"),
+        celula("Função", X + c3 + 1.5, 141, c3, 11.5, "Função", "funcao", valign="CenterAlign"),
+        celula("Subfunção", X + 2 * (c3 + 1.5), 141, c3, 11.5, "Subfunção", "subfuncao", valign="CenterAlign"),
+        celula("Programa", X, 155, c3, 11.5, "Programa", "programa", valign="CenterAlign"),
+        celula("Modalidade", X + c3 + 1.5, 155, 2 * c3 + 1.5, 11.5, "Modalidade de aplicação", "mod",
+               valign="CenterAlign"),
+        texto("Valor total", X, 169, W, 18, [("EB Total Rótulo", "Valor total"), ("EB Total Valor", EX["total"])],
+              valign="CenterAlign", rotulo=COL["total"]),
+        texto("GND3 e GND4", X, 188, W, 9.5,
+              [("EB GND Linha", f"GND3 (custeio): {EX['gnd3']}"),
+               ("EB GND Linha", f"GND4 (investimento): {EX['gnd4']}")], rotulo="Valor GND3 / Valor GND4"),
+        texto("Legenda das imagens", 4, 203, 100, 4, [("EB Legenda Imagem", "Imagens ilustrativas.")]),
+        texto("Rodapé EB", X + 8, 201.3, 70, 4, [("EB Rodapé Forte", "Exército Brasileiro")]),
+        texto("Rodapé lema", X + 8, 205, 70, 4, [("EB Rodapé", "Braço Forte – Mão Amiga")]),
+        texto("Número da página", R - 20, 201, 20, 7, [("EB Nº Página", PAGINA)], valign="CenterAlign"),
+    ]
+    return el, est
 
-    # ---- Textos ------------------------------------------------------------
-    ("texto", "Chamada", 37, 9, 205, 5, [("EB Chamada", "Emenda parlamentar · Banco de Projetos")], {}),
-    ("texto", "Título", 37, 15, 205, 17,
-        [("EB Título", "Ônibus e equipamentos de apoio")], {"rotulo": "Objeto"}),
-    ("texto", "Município", 37, 33, 205, 5.5,
-        [("EB Município", "Município: Cruzeiro do Sul - AC")], {"rotulo": "Cidade + Estado"}),
-    ("texto", "Selo PLOA", 250, 10, 35, 21,
-        [("EB Selo PLOA", "PLOA"), ("EB Selo Ano", "2028")], {"valign": "CenterAlign"}),
-    ("texto", "Rótulo Objetivo", COL_D, 51, W_D, 4.5, [("EB Rótulo", "Objetivo")], {}),
-    ("texto", "Objetivo", COL_D, 56, W_D, 29.5,
-        [("EB Objetivo", "Apoiar o transporte dos militares da Unidade para missões e realização de "
-                         "Ações Cívico-Sociais (ACISO) ou em ações junto à Defesa Civil.")],
-        {"rotulo": "Justificativa do Objeto"}),
-    ("texto", "Rótulo OM", COL_D + 18, 89, W_D - 21, 4.5, [("EB Rótulo", "OM beneficiada")], {}),
-    ("texto", "OM beneficiada", COL_D + 18, 93.5, W_D - 21, 12,
-        [("EB OM", "Comando de Fronteira Juruá / 61º Batalhão de Infantaria de Selva "
-                   "(Cmdo Fron Juruá / 61º BIS)")], {"rotulo": "Beneficiário"}),
-    # grade de dados (cada célula = moldura de texto com fundo)
-    *[("texto", f"Célula {rot}", COL_D + i * (CEL3 + G), y, CEL3, alt,
-       [("EB Célula Rótulo", rot), (est, val)],
-       {"fill": "EB Papel", "raio": 1.5, "inset": 2.5, "valign": "CenterAlign", "rotulo": col})
-      for y, alt, linha in [
-          (108, 17, [("Unidade orçamentária", "EB Célula Valor Menor", "52121 - Comando do Exército", "Funcional Programática (UO)"),
-                 ("Ação", "EB Célula Valor", "21A0", "Ação"),
-                 ("Modalidade de aplicação", "EB Célula Valor", "90", "(fixo: 90)")]),
-          (126.5, 15, [("Função", "EB Célula Valor", "05", "Função"),
-                   ("Subfunção", "EB Célula Valor", "153", "Subfunção"),
-                   ("Programa", "EB Célula Valor", "6112", "Programa")]),
-      ]
-      for i, (rot, est, val, col) in enumerate(linha)],
-    ("texto", "Célula GND3", COL_D, 143, CEL2, 15,
-        [("EB Célula Rótulo", "GND3 · custeio"), ("EB Célula Valor", "-")],
-        {"fill": "EB Papel", "raio": 1.5, "inset": 2.5, "valign": "CenterAlign", "rotulo": "Valor GND3"}),
-    ("texto", "Célula GND4", COL_D + CEL2 + G, 143, CEL2, 15,
-        [("EB Célula Rótulo", "GND4 · investimento"), ("EB Célula Valor", "R$ 982.000,00")],
-        {"fill": "EB Papel", "raio": 1.5, "inset": 2.5, "valign": "CenterAlign", "rotulo": "Valor GND4"}),
-    ("texto", "Valor total", COL_D, 159.5, W_D, 18.5,
-        [("EB Total Rótulo", "Valor total"), ("EB Total Valor", "R$ 982.000,00")],
-        {"fill": "EB Verde", "raio": 2, "inset": 3.5, "valign": "CenterAlign", "rotulo": "Valor Total"}),
-    ("texto", "Legenda das imagens", L, 179.5, 138, 4, [("EB Legenda Imagem", "Imagens ilustrativas.")], {}),
-    ("texto", "Rodapé EB", L + 11, 192.2, 80, 4.2, [("EB Rodapé Forte", "Exército Brasileiro")], {}),
-    ("texto", "Rodapé lema", L + 11, 196.6, 80, 4.2, [("EB Rodapé", "Braço Forte – Mão Amiga")], {}),
-    ("texto", "Rodapé centro", 90, 195, 117, 4.2,
-        [("EB Rodapé Centro", "Banco de Projetos de Emendas Parlamentares · PLOA 2028")], {}),
-    ("texto", "Número da página", 271, 190.5, 14, 14, [("EB Nº Página", PAGINA)], {"valign": "CenterAlign"}),
-]
 
+# ---------------------------------------------------------------------------
+# MODELO C — Painel (diagonal com o valor total, tira de fotos, infográfico)
+# ---------------------------------------------------------------------------
+def modelo_c():
+    D, W = 158.0, R - 158.0
+    c3 = (W - 3) / 3
+    est = estilos(
+        EB_Título={"corpo": 19, "entre": 22},
+        EB_Título_Longo={"corpo": 15.5, "entre": 18},
+        EB_Total_Rótulo={"alin": "RightAlign"},
+        EB_Total_Valor=("Montserrat", "ExtraBold", 22, 24, "Paper", "RightAlign", {}),
+        EB_Objetivo={"corpo": 10.5, "entre": 13},
+        EB_Nº_Página={"cor": "EB Texto"},
+        EB_Rodapé_Forte={"cor": "EB Verde"},
+    )
+    est["EB GND Faixa"] = ("Montserrat", "SemiBold", 8, 10, "Paper", "RightAlign", {})
+    est["EB Chip"] = ("Montserrat", "SemiBold", 8, 10, "EB Verde", "LeftAlign", {"Tracking": 40, **CAIXA})
+    est["EB Funcional"] = ("Montserrat", "SemiBold", 8.5, 10, "EB Azul", "LeftAlign", {"Tracking": 20})
+    cel = dict(valign="CenterAlign", inset=0)
+    el = [
+        forma("Fundo do topo", -BLEED, -BLEED, PAGE_W + 2 * BLEED, 64 + BLEED, "EB Areia"),
+        poligono("Diagonal ouro", [(189, -BLEED), (196, -BLEED), (174, 64), (167, 64)], "EB Ouro"),
+        poligono("Diagonal do valor", [(199, -BLEED), (PAGE_W + BLEED, -BLEED), (PAGE_W + BLEED, 64), (177, 64)],
+                 "EB Verde Médio"),
+        *tricolor_h(64, 1.4),
+        forma("Chip do município", 31, 17.5, 92, 6.5, "EB Verde Claro", raio=3.25),
+        *[forma(f"Topo da célula {i + 1}", D + (i % 3) * (c3 + 1.5), 132 + (i // 3) * 17, c3, 0.8, "EB Ouro")
+          for i in range(6)],
+        forma("Faixa da funcional", D, 166, W, 11, "EB Azul Claro", raio=1.5),
+        forma("Cartão da OM", L, 164, 140, 20, "EB Verde Claro", raio=2),
+        forma("Faixa do rodapé", -BLEED, 194, PAGE_W + 2 * BLEED, 16 + BLEED, "EB Verde Claro"),
+        forma("Círculo da página", 274, 196.5, 11, 11, "EB Ouro", raio=5.5),
+        imagem("Logo do C Mil A", L, 9, 15, 21, "Cmdo Mil Área (logo)", "cmila.png"),
+        imagem("Foto 1", L, 70, 89, 56, "Foto 1", "foto1.png", raio=2.5),
+        imagem("Foto 2", L + 92, 70, 89, 56, "Foto 2", "foto2.png", raio=2.5),
+        imagem("Foto 3", L + 184, 70, 89, 56, "Foto 3", "foto3.png", raio=2.5),
+        imagem("Distintivo da OM", L + 3, 165.5, 12, 17, "Beneficiário (distintivo)", "om.png"),
+        imagem("Brasão EB", L, 196.5, 8, 11, "Brasão EB", "brasao.png"),
+        texto("Chamada", 31, 10, 135, 5, [("EB Chamada", "Emenda parlamentar · PLOA 2028")]),
+        texto("Município", 34, 17.5, 88, 6.5, [("EB Chip", EX["municipio"])], valign="CenterAlign",
+              rotulo=COL["municipio"]),
+        texto("Título", L, 33, 158, 28, [("EB Título", EX["titulo"])], valign="CenterAlign", rotulo=COL["titulo"]),
+        texto("Valor total", 199, 8, R - 199, 28, [("EB Total Rótulo", "Valor total"), ("EB Total Valor", EX["total"])],
+              valign="BottomAlign", rotulo=COL["total"]),
+        texto("GND3 e GND4", 200, 38, R - 200, 22,
+              [("EB GND Faixa", f"GND3 (custeio): {EX['gnd3']}"),
+               ("EB GND Faixa", f"GND4 (investimento): {EX['gnd4']}")], valign="TopAlign",
+              rotulo="Valor GND3 / Valor GND4"),
+        texto("Legenda das imagens", L, 127, R - L, 4, [("EB Legenda Imagem", "Imagens ilustrativas.")]),
+        texto("Rótulo Objetivo", L, 133, 140, 4.5, [("EB Rótulo", "Objetivo")]),
+        texto("Objetivo", L, 138, 140, 24.5, [("EB Objetivo", EX["objetivo"])], rotulo=COL["objetivo"]),
+        texto("Rótulo OM", L + 18, 166, 119, 4.5, [("EB Rótulo", "OM beneficiada")]),
+        texto("OM beneficiada", L + 18, 170.5, 119, 12.5, [("EB OM", EX["om"])], rotulo=COL["om"]),
+        celula("UO", D, 133.5, c3, 14, "Unidade orçamentária", "uo", "EB Célula Valor Menor", **cel),
+        celula("Ação", D + c3 + 1.5, 133.5, c3, 14, "Ação", "acao", **cel),
+        celula("Modalidade", D + 2 * (c3 + 1.5), 133.5, c3, 14, "Modalidade de aplicação", "mod", **cel),
+        celula("Função", D, 150.5, c3, 13, "Função", "funcao", **cel),
+        celula("Subfunção", D + c3 + 1.5, 150.5, c3, 13, "Subfunção", "subfuncao", **cel),
+        celula("Programa", D + 2 * (c3 + 1.5), 150.5, c3, 13, "Programa", "programa", **cel),
+        texto("Funcional programática", D, 166, W, 11,
+              [("EB Célula Rótulo", "Funcional programática"), ("EB Funcional", EX["funcional"])],
+              inset=2.5, valign="CenterAlign", rotulo=COL["funcional"]),
+        texto("Rodapé EB", L + 10, 198, 80, 4, [("EB Rodapé Forte", "Exército Brasileiro")]),
+        texto("Rodapé lema", L + 10, 202.2, 80, 4, [("EB Rodapé", "Braço Forte – Mão Amiga")]),
+        texto("Rodapé centro", 90, 200, 117, 4.2,
+              [("EB Rodapé Centro", "Banco de Projetos de Emendas Parlamentares · PLOA 2028")]),
+        texto("Número da página", 274, 196.5, 11, 11, [("EB Nº Página", PAGINA)], valign="CenterAlign"),
+    ]
+    return el, est
+
+
+MODELOS = {
+    "A": ("modelo-A-institucional", "Modelo A — Institucional", modelo_a),
+    "B": ("modelo-B-editorial", "Modelo B — Editorial", modelo_b),
+    "C": ("modelo-C-painel", "Modelo C — Painel", modelo_c),
+}
 CAMADAS = ["Fundo", "Imagens", "Textos"]
 
 
@@ -175,28 +364,22 @@ def _num(v):
 
 
 def _sid(nome):
-    """Identificador sem acentos para o atributo Self."""
-    import unicodedata
     return "".join(c for c in unicodedata.normalize("NFD", nome)
-                   if unicodedata.category(c) != "Mn").replace("º", "o")
+                   if unicodedata.category(c) != "Mn").replace("º", "o").replace("'", "")
 
 
 def _cor(nome):
     if nome is None:
         return "Swatch/None"
-    if nome == "Paper":
-        return "Color/Paper"
-    return f"Color/{_sid(nome)}"
+    return "Color/Paper" if nome == "Paper" else f"Color/{_sid(nome)}"
 
 
-def _path(x, y, w, h):
+def _geom(pts):
     y0 = PAGE_H * MM / 2
-    x1, y1 = x * MM, y * MM - y0
-    x2, y2 = (x + w) * MM, (y + h) * MM - y0
-    pts = [(x1, y1), (x1, y2), (x2, y2), (x2, y1)]
     linhas = "".join(
-        f'<PathPointType Anchor="{_num(a)} {_num(b)}" LeftDirection="{_num(a)} {_num(b)}" '
-        f'RightDirection="{_num(a)} {_num(b)}"/>' for a, b in pts)
+        f'<PathPointType Anchor="{_num(x * MM)} {_num(y * MM - y0)}" '
+        f'LeftDirection="{_num(x * MM)} {_num(y * MM - y0)}" '
+        f'RightDirection="{_num(x * MM)} {_num(y * MM - y0)}"/>' for x, y in pts)
     return ('<PathGeometry><GeometryPathType PathOpen="false"><PathPointArray>'
             f"{linhas}</PathPointArray></GeometryPathType></PathGeometry>")
 
@@ -209,62 +392,58 @@ def _cantos(raio):
                    for c in ("TopLeft", "TopRight", "BottomLeft", "BottomRight"))
 
 
-def _props(x, y, w, h, rotulo=None):
-    label = (f'<Label><KeyValuePair Key="Label" Value={quoteattr(rotulo)}/></Label>'
-             if rotulo else "")
-    return f"<Properties>{label}{_path(x, y, w, h)}</Properties>"
+def _props(pts, rotulo=None):
+    label = (f'<Label><KeyValuePair Key="Label" Value={quoteattr(rotulo)}/></Label>' if rotulo else "")
+    return f"<Properties>{label}{_geom(pts)}</Properties>"
 
 
 XML_DECL = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
 NS = 'xmlns:idPkg="http://ns.adobe.com/AdobeInDesign/idml/1.0/packaging"'
 
 
-def gerar_idml(destino: Path):
-    camada_id = {nome: f"uLayer{i}" for i, nome in enumerate(CAMADAS)}
+def gerar_idml(layout, est, destino: Path, titulo: str):
+    camada_id = {n: f"uLayer{i}" for i, n in enumerate(CAMADAS)}
     itens, historias = [], []
-    for n, el in enumerate(LAYOUT):
-        tipo, nome = el[0], el[1]
-        if tipo == "forma":
-            _, _, camada, x, y, w, h, o = el
+    for n, e in enumerate(layout):
+        if e["tipo"] == "forma":
+            tag = "Rectangle" if len(e["pts"]) == 4 and e["pts"][0][0] == e["pts"][1][0] else "Polygon"
             itens.append(
-                f'<Rectangle Self="uR{n}" Name={quoteattr(nome)} ContentType="Unassigned" '
-                f'ItemLayer="{camada_id[camada]}" Visible="true" Locked="false" '
-                f'FillColor="{_cor(o.get("fill"))}" StrokeColor="{_cor(o.get("stroke"))}" '
-                f'StrokeWeight="{_num(o.get("peso", 0))}" '
-                f'AppliedObjectStyle="ObjectStyle/$ID/[None]" ItemTransform="1 0 0 1 0 0"'
-                f'{_cantos(o.get("raio"))}>{_props(x, y, w, h)}</Rectangle>')
-        elif tipo == "imagem":
-            _, _, x, y, w, h, raio, rotulo, _arq = el
+                f'<{tag} Self="uR{n}" Name={quoteattr(e["nome"])} ContentType="Unassigned" '
+                f'ItemLayer="{camada_id[e["camada"]]}" Visible="true" Locked="false" '
+                f'FillColor="{_cor(e["fill"])}" StrokeColor="{_cor(e["stroke"])}" '
+                f'StrokeWeight="{_num(e["peso"])}" AppliedObjectStyle="ObjectStyle/$ID/[None]" '
+                f'ItemTransform="1 0 0 1 0 0"{_cantos(e["raio"])}>{_props(e["pts"])}</{tag}>')
+        elif e["tipo"] == "imagem":
+            borda = (f'StrokeColor="Color/Paper" StrokeWeight="{_num(e["borda"] * MM)}" '
+                     f'StrokeAlignment="InsideAlignment"' if e["borda"]
+                     else 'StrokeColor="Swatch/None" StrokeWeight="0"')
             itens.append(
-                f'<Rectangle Self="uI{n}" Name={quoteattr(nome)} ContentType="GraphicType" '
+                f'<Rectangle Self="uI{n}" Name={quoteattr(e["nome"])} ContentType="GraphicType" '
                 f'ItemLayer="{camada_id["Imagens"]}" Visible="true" Locked="false" '
-                f'FillColor="Swatch/None" StrokeColor="Swatch/None" StrokeWeight="0" '
+                f'FillColor="Swatch/None" {borda} '
                 f'AppliedObjectStyle="ObjectStyle/$ID/[Normal Graphics Frame]" '
-                f'ItemTransform="1 0 0 1 0 0"{_cantos(raio)}>{_props(x, y, w, h, rotulo)}'
+                f'ItemTransform="1 0 0 1 0 0"{_cantos(e["raio"])}>{_props(e["pts"], e["rotulo"])}'
                 f'<FrameFittingOption FittingOnEmptyFrame="FillProportionally" '
                 f'FittingAlignment="CenterAnchor"/></Rectangle>')
         else:
-            _, _, x, y, w, h, paragrafos, o = el
             sid = f"uS{n}"
-            inset = _num(o.get("inset", 0) * MM)
+            inset = _num(e["inset"] * MM)
             itens.append(
-                f'<TextFrame Self="uT{n}" Name={quoteattr(nome)} ParentStory="{sid}" '
+                f'<TextFrame Self="uT{n}" Name={quoteattr(e["nome"])} ParentStory="{sid}" '
                 f'PreviousTextFrame="n" NextTextFrame="n" ContentType="TextType" '
                 f'ItemLayer="{camada_id["Textos"]}" Visible="true" Locked="false" '
-                f'FillColor="{_cor(o.get("fill"))}" StrokeColor="Swatch/None" StrokeWeight="0" '
+                f'FillColor="{_cor(e["fill"])}" StrokeColor="Swatch/None" StrokeWeight="0" '
                 f'AppliedObjectStyle="ObjectStyle/$ID/[Normal Text Frame]" '
-                f'ItemTransform="1 0 0 1 0 0"{_cantos(o.get("raio"))}>'
-                f'{_props(x, y, w, h, o.get("rotulo"))}'
+                f'ItemTransform="1 0 0 1 0 0"{_cantos(e["raio"])}>{_props(e["pts"], e["rotulo"])}'
                 f'<TextFramePreference TextColumnCount="1" AutoSizingType="Off" '
-                f'VerticalJustification="{o.get("valign", "TopAlign")}" '
-                f'FirstBaselineOffset="AscentOffset" IgnoreWrap="false">'
-                f'<Properties><InsetSpacing type="list">'
+                f'VerticalJustification="{e["valign"]}" FirstBaselineOffset="AscentOffset" '
+                f'IgnoreWrap="false"><Properties><InsetSpacing type="list">'
                 + "".join(f'<ListItem type="unit">{inset}</ListItem>' for _ in range(4)) +
                 '</InsetSpacing></Properties></TextFramePreference></TextFrame>')
             partes = []
-            for i, (estilo, texto) in enumerate(paragrafos):
-                conteudo = ("<?ACE 18?>" if texto == PAGINA else escape(texto))
-                fim = "<Br/>" if i < len(paragrafos) - 1 else ""
+            for i, (estilo, txt) in enumerate(e["pars"]):
+                conteudo = "<?ACE 18?>" if txt == PAGINA else escape(txt)
+                fim = "<Br/>" if i < len(e["pars"]) - 1 else ""
                 partes.append(
                     f'<ParagraphStyleRange AppliedParagraphStyle="ParagraphStyle/{_sid(estilo)}">'
                     f'<CharacterStyleRange AppliedCharacterStyle="CharacterStyle/$ID/[No character style]">'
@@ -272,23 +451,23 @@ def gerar_idml(destino: Path):
             historias.append((sid, (
                 f'{XML_DECL}<idPkg:Story {NS} DOMVersion="{DOM}">'
                 f'<Story Self="{sid}" AppliedTOCStyle="n" UserText="true" IsEndnoteStory="false" '
-                f'TrackChanges="false" StoryTitle={quoteattr(nome)} AppliedNamedGrid="n">'
+                f'TrackChanges="false" StoryTitle={quoteattr(e["nome"])} AppliedNamedGrid="n">'
                 f'<StoryPreference OpticalMarginAlignment="false" OpticalMarginSize="12" '
                 f'FrameType="TextFrameType" StoryOrientation="Horizontal" '
                 f'StoryDirection="LeftToRightDirection"/>{"".join(partes)}</Story></idPkg:Story>')))
 
     m = _num(MARGEM * MM)
+    margem = (f'<MarginPreference ColumnCount="1" ColumnGutter="{_num(5 * MM)}" Top="{m}" '
+              f'Bottom="{m}" Left="{m}" Right="{m}" ColumnDirection="Horizontal" '
+              f'ColumnsPositions="0 {_num((PAGE_W - 2 * MARGEM) * MM)}"/>')
     spread = (
         f'{XML_DECL}<idPkg:Spread {NS} DOMVersion="{DOM}">'
         f'<Spread Self="uSpread" PageCount="1" BindingLocation="0" AllowPageShuffle="true" '
         f'ItemTransform="1 0 0 1 0 0" ShowMasterItems="true" PageTransitionType="None">'
         f'<Page Self="uPage" Name="6" AppliedMaster="n" OverrideList="" TabOrder="" '
         f'GeometricBounds="0 0 {_num(PAGE_H * MM)} {_num(PAGE_W * MM)}" '
-        f'ItemTransform="1 0 0 1 0 {_num(-PAGE_H * MM / 2)}" '
-        f'MasterPageTransform="1 0 0 1 0 0" GridStartingPoint="TopOutside" UseMasterGrid="true">'
-        f'<MarginPreference ColumnCount="1" ColumnGutter="{_num(5 * MM)}" Top="{m}" Bottom="{m}" '
-        f'Left="{m}" Right="{m}" ColumnDirection="Horizontal" '
-        f'ColumnsPositions="0 {_num((PAGE_W - 2 * MARGEM) * MM)}"/></Page>'
+        f'ItemTransform="1 0 0 1 0 {_num(-PAGE_H * MM / 2)}" MasterPageTransform="1 0 0 1 0 0" '
+        f'GridStartingPoint="TopOutside" UseMasterGrid="true">{margem}</Page>'
         f'{"".join(itens)}</Spread></idPkg:Spread>')
 
     cores = "".join(
@@ -320,11 +499,10 @@ def gerar_idml(destino: Path):
         f'SwatchColorGroupReference="n"/>{cores}{tintas}'
         '<Swatch Self="Swatch/None" Name="None" ColorEditable="false" ColorRemovable="false" '
         'Visible="true" SwatchCreatorID="7937" SwatchColorGroupReference="n"/>'
-        '<StrokeStyle Self="StrokeStyle/$ID/Solid" Name="$ID/Solid"/>'
-        '</idPkg:Graphic>')
+        '<StrokeStyle Self="StrokeStyle/$ID/Solid" Name="$ID/Solid"/></idPkg:Graphic>')
 
     pest = []
-    for nome, (fonte, estilo, corpo, entre, cor, alin, extra) in ESTILOS.items():
+    for nome, (fonte, estilo, corpo, entre, cor, alin, extra) in est.items():
         attrs = "".join(f' {k}="{v}"' for k, v in extra.items())
         pest.append(
             f'<ParagraphStyle Self="ParagraphStyle/{_sid(nome)}" Name={quoteattr(nome)} '
@@ -366,19 +544,16 @@ def gerar_idml(destino: Path):
         '<ObjectStyle Self="ObjectStyle/$ID/[Normal Text Frame]" Name="$ID/[Normal Text Frame]"/>'
         '</RootObjectStyleGroup></idPkg:Styles>')
 
-    sangria = _num(BLEED * MM)
+    s = _num(BLEED * MM)
     prefs = (
         f'{XML_DECL}<idPkg:Preferences {NS} DOMVersion="{DOM}">'
         f'<DocumentPreference PageHeight="{_num(PAGE_H * MM)}" PageWidth="{_num(PAGE_W * MM)}" '
         'PagesPerDocument="1" FacingPages="false" '
-        f'DocumentBleedTopOffset="{sangria}" DocumentBleedBottomOffset="{sangria}" '
-        f'DocumentBleedInsideOrLeftOffset="{sangria}" DocumentBleedOutsideOrRightOffset="{sangria}" '
-        'DocumentBleedUniformSize="true" PageBinding="LeftToRight" '
-        'ColumnDirection="Horizontal" Intent="PrintIntent" StartPageNumber="6" '
-        'OverprintBlack="true"/>'
-        f'<MarginPreference ColumnCount="1" ColumnGutter="{_num(5 * MM)}" Top="{m}" '
-        f'Bottom="{m}" Left="{m}" Right="{m}" ColumnDirection="Horizontal" '
-        f'ColumnsPositions="0 {_num((PAGE_W - 2 * MARGEM) * MM)}"/>'
+        f'DocumentBleedTopOffset="{s}" DocumentBleedBottomOffset="{s}" '
+        f'DocumentBleedInsideOrLeftOffset="{s}" DocumentBleedOutsideOrRightOffset="{s}" '
+        'DocumentBleedUniformSize="true" PageBinding="LeftToRight" ColumnDirection="Horizontal" '
+        'Intent="PrintIntent" StartPageNumber="6" OverprintBlack="true"/>'
+        f'{margem}'
         '<ViewPreference HorizontalMeasurementUnits="Millimeters" '
         'VerticalMeasurementUnits="Millimeters" RulerOrigin="PageOrigin" ShowRulers="true" '
         'ShowFrameEdges="true" GuideSnaptoZone="4" CursorKeyIncrement="0.2834645669"/>'
@@ -389,14 +564,13 @@ def gerar_idml(destino: Path):
         f'IgnoreWrap="false" ShowGuides="true" LockGuides="false" UI="true" Expendable="true" '
         f'Printable="true"><Properties><LayerColor type="enumeration">'
         f'{["LightBlue", "Red", "Green"][i]}</LayerColor></Properties></Layer>'
-        for i, n in enumerate(CAMADAS))
-    lista = " ".join(sid for sid, _ in historias)
+        for i, n in reversed(list(enumerate(CAMADAS))))   # 1ª da lista = camada do topo
     designmap = (
         XML_DECL +
         '<?aid style="50" type="document" readerVersion="6.0" featureSet="257" product="18.0(52)" ?>\n'
-        f'<Document {NS} DOMVersion="{DOM}" Self="d" StoryList="{lista}" '
-        'Name="Modelo pagina de projeto PLOA 2028" ZeroPoint="0 0" '
-        f'ActiveLayer="{camada_id["Textos"]}" '
+        f'<Document {NS} DOMVersion="{DOM}" Self="d" '
+        f'StoryList="{" ".join(sid for sid, _ in historias)}" Name={quoteattr(titulo)} '
+        f'ZeroPoint="0 0" ActiveLayer="{camada_id["Textos"]}" '
         'CMYKProfile="Coated FOGRA39 (ISO 12647-2:2004)" RGBProfile="sRGB IEC61966-2.1" '
         'SolidColorIntent="UseColorSettings" AfterBlendingIntent="UseColorSettings" '
         'DefaultImageIntent="UseColorSettings" RGBPolicy="PreserveEmbeddedProfiles" '
@@ -404,106 +578,105 @@ def gerar_idml(destino: Path):
         '<idPkg:Graphic src="Resources/Graphic.xml"/>'
         '<idPkg:Styles src="Resources/Styles.xml"/>'
         '<idPkg:Preferences src="Resources/Preferences.xml"/>'
-        f'{camadas}'
-        '<idPkg:Spread src="Spreads/Spread_uSpread.xml"/>'
+        f'{camadas}<idPkg:Spread src="Spreads/Spread_uSpread.xml"/>'
         '<Section Self="uSection" Length="1" Name="" ContinueNumbering="false" '
         'IncludeSectionPrefix="false" PageNumberStyle="Arabic" PageStart="uPage" '
         'SectionPrefix="" Marker="" PageNumberStart="6"/>'
         + "".join(f'<idPkg:Story src="Stories/Story_{sid}.xml"/>' for sid, _ in historias) +
         '</Document>')
     container = (
-        XML_DECL + '<container version="1.0" '
-        'xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles>'
-        '<rootfile full-path="designmap.xml" media-type="text/xml"/></rootfiles></container>')
+        XML_DECL + '<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">'
+        '<rootfiles><rootfile full-path="designmap.xml" media-type="text/xml"/></rootfiles></container>')
 
     destino.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(destino, "w") as z:
         z.writestr(zipfile.ZipInfo("mimetype"), "application/vnd.adobe.indesign-idml-package",
                    compress_type=zipfile.ZIP_STORED)
-        def add(nome, texto):
-            z.writestr(nome, texto.encode("utf-8"), compress_type=zipfile.ZIP_DEFLATED)
-        add("META-INF/container.xml", container)
-        add("designmap.xml", designmap)
-        add("Resources/Graphic.xml", graphic)
-        add("Resources/Styles.xml", styles)
-        add("Resources/Preferences.xml", prefs)
-        add("Spreads/Spread_uSpread.xml", spread)
-        for sid, xml in historias:
-            add(f"Stories/Story_{sid}.xml", xml)
+        for nome, txt in [("META-INF/container.xml", container), ("designmap.xml", designmap),
+                          ("Resources/Graphic.xml", graphic), ("Resources/Styles.xml", styles),
+                          ("Resources/Preferences.xml", prefs), ("Spreads/Spread_uSpread.xml", spread),
+                          *[(f"Stories/Story_{sid}.xml", x) for sid, x in historias]]:
+            z.writestr(nome, txt.encode("utf-8"), compress_type=zipfile.ZIP_DEFLATED)
 
 
 # ---------------------------------------------------------------------------
-# Prévia HTML (mesmo layout; fontes Montserrat e Carlito ≈ Calibri)
+# Prévia HTML (fontes Montserrat e Carlito ≈ Calibri)
 # ---------------------------------------------------------------------------
-def gerar_previa(destino: Path, imagens: Path | None, numero="6"):
-    css_est = []
-    for nome, (fonte, estilo, corpo, entre, cor, alin, extra) in ESTILOS.items():
-        peso = {"Regular": 400, "Italic": 400, "Medium": 500, "SemiBold": 600,
-                "Bold": 700, "ExtraBold": 800}[estilo]
+def _css_classe(nome):
+    return "s-" + _sid(nome).replace(" ", "-")
+
+
+def gerar_previa(layout, est, destino: Path, imagens: Path | None, titulo: str, numero="6"):
+    pesos = {"Regular": 400, "Italic": 400, "Medium": 500, "SemiBold": 600, "Bold": 700, "ExtraBold": 800}
+    alins = {"LeftAlign": "left", "CenterAlign": "center", "RightAlign": "right", "LeftJustified": "justify"}
+    css = []
+    for nome, (fonte, estilo, corpo, entre, cor, alin, extra) in est.items():
         fam = "'Montserrat'" if fonte == "Montserrat" else "'Calibri','Carlito'"
-        css_est.append(
-            f".s-{_sid(nome).replace(' ', '-')}{{font-family:{fam},sans-serif;font-weight:{peso};"
+        css.append(
+            f".{_css_classe(nome)}{{font-family:{fam},sans-serif;font-weight:{pesos[estilo]};"
             f"font-style:{'italic' if 'Italic' in estilo else 'normal'};font-size:{corpo}pt;"
-            f"line-height:{entre}pt;color:{RGB[cor]};"
-            f"text-align:{ {'LeftAlign': 'left', 'CenterAlign': 'center', 'RightAlign': 'right', 'LeftJustified': 'justify'}[alin] };"
+            f"line-height:{entre}pt;color:{RGB[cor]};text-align:{alins[alin]};"
             f"letter-spacing:{extra.get('Tracking', 0) / 1000}em;"
             f"text-transform:{'uppercase' if extra.get('Capitalization') == 'AllCaps' else 'none'};"
             f"margin-bottom:{extra.get('SpaceAfter', 0)}pt}}")
+    valign = {"CenterAlign": "center", "TopAlign": "flex-start", "BottomAlign": "flex-end"}
     divs = []
-    for el in LAYOUT:
-        tipo = el[0]
-        if tipo == "forma":
-            _, nome, _, x, y, w, h, o = el
-            borda = (f"border:{o.get('peso', 0)}pt solid {RGB[o['stroke']]};" if o.get("stroke") else "")
-            divs.append(f'<div title="{html.escape(nome)}" style="left:{x}mm;top:{y}mm;width:{w}mm;'
-                        f'height:{h}mm;background:{RGB.get(o.get("fill"), "transparent")};{borda}'
-                        f'border-radius:{o.get("raio", 0)}mm;box-sizing:border-box"></div>')
-        elif tipo == "imagem":
-            _, nome, x, y, w, h, raio, rotulo, arq = el
-            src = (imagens / arq).resolve() if imagens else None
-            fundo = (f"background:url('{src.as_uri()}') center/{'cover' if raio else 'contain'} no-repeat"
+    ordem = {"forma": 0, "imagem": 1, "texto": 2}          # Fundo < Imagens < Textos
+    for e in sorted(layout, key=lambda e: ordem[e["tipo"]]):
+        xs = [p[0] for p in e["pts"]]
+        ys = [p[1] for p in e["pts"]]
+        x, y, w, h = min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys)
+        caixa = f"left:{x}mm;top:{y}mm;width:{w}mm;height:{h}mm;"
+        if e["tipo"] == "forma":
+            clip = ""
+            if not (len(e["pts"]) == 4 and e["pts"][0][0] == e["pts"][1][0]):
+                clip = "clip-path:polygon(" + ",".join(
+                    f"{(px - x) / w * 100:.3f}% {(py - y) / h * 100:.3f}%" for px, py in e["pts"]) + ");"
+            borda = f"border:{e['peso']}pt solid {RGB[e['stroke']]};" if e["stroke"] else ""
+            divs.append(f'<div title="{html.escape(e["nome"])}" style="{caixa}{clip}'
+                        f'background:{RGB.get(e["fill"], "transparent")};{borda}'
+                        f'border-radius:{e["raio"]}mm;box-sizing:border-box"></div>')
+        elif e["tipo"] == "imagem":
+            src = (imagens / e["arq"]).resolve() if imagens else None
+            ajuste = "contain" if e["arq"] in ("cmila.png", "om.png", "brasao.png") else "cover"
+            fundo = (f"background:url('{src.as_uri()}') center/{ajuste} no-repeat"
                      if src and src.exists() else "background:#dcd9cf")
-            divs.append(f'<div title="{html.escape(nome)}" style="left:{x}mm;top:{y}mm;width:{w}mm;'
-                        f'height:{h}mm;{fundo};border-radius:{raio}mm"></div>')
+            borda = f"box-shadow:inset 0 0 0 {e['borda']}mm #fff;" if e["borda"] else ""
+            divs.append(f'<div title="{html.escape(e["nome"])}" style="{caixa}{fundo};{borda}'
+                        f'border-radius:{e["raio"]}mm"></div>')
         else:
-            _, nome, x, y, w, h, pars, o = el
-            ps = "".join(
-                f'<p class="s-{_sid(est).replace(" ", "-")}">'
-                f'{numero if txt == PAGINA else html.escape(txt)}</p>' for est, txt in pars)
-            just = {"CenterAlign": "center", "TopAlign": "flex-start"}[o.get("valign", "TopAlign")]
-            divs.append(f'<div title="{html.escape(nome)}" style="left:{x}mm;top:{y}mm;width:{w}mm;'
-                        f'height:{h}mm;background:{RGB.get(o.get("fill"), "transparent")};'
-                        f'border-radius:{o.get("raio", 0)}mm;padding:{o.get("inset", 0)}mm;'
-                        f'box-sizing:border-box;display:flex;flex-direction:column;'
-                        f'justify-content:{just};overflow:hidden">{ps}</div>')
-    pagina = f"""<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
-<title>Prévia — página de projeto PLOA 2028</title>
+            ps = "".join(f'<p class="{_css_classe(s)}">{numero if t == PAGINA else html.escape(t)}</p>'
+                         for s, t in e["pars"])
+            divs.append(f'<div title="{html.escape(e["nome"])}" style="{caixa}'
+                        f'background:{RGB.get(e["fill"], "transparent")};border-radius:{e["raio"]}mm;'
+                        f'padding:{e["inset"]}mm;box-sizing:border-box;display:flex;flex-direction:column;'
+                        f'justify-content:{valign[e["valign"]]};overflow:hidden">{ps}</div>')
+    destino.write_text(f"""<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+<title>{html.escape(titulo)}</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap">
-<style>
-@page{{size:{PAGE_W}mm {PAGE_H}mm;margin:0}}
-html,body{{margin:0;background:#fff}}
+<style>@page{{size:{PAGE_W}mm {PAGE_H}mm;margin:0}}html,body{{margin:0;background:#fff}}
 .pagina{{position:relative;width:{PAGE_W}mm;height:{PAGE_H}mm;overflow:hidden;background:#fff}}
-.pagina>div{{position:absolute}}
-p{{margin:0}}
-{''.join(css_est)}
-</style></head><body><div class="pagina">{''.join(divs)}</div></body></html>"""
-    destino.write_text(pagina, encoding="utf-8")
+.pagina>div{{position:absolute}}p{{margin:0}}{''.join(css)}</style></head>
+<body><div class="pagina">{''.join(divs)}</div></body></html>""", encoding="utf-8")
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__,
-                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     base = Path(__file__).resolve().parent
-    ap.add_argument("--idml", type=Path, default=base / "modelo-pagina-projeto-2028.idml")
-    ap.add_argument("--previa", type=Path, default=None, help="Gera também a prévia HTML")
+    ap.add_argument("--saida", type=Path, default=base, help="Pasta dos .idml")
+    ap.add_argument("--previas", type=Path, default=None, help="Pasta para as prévias HTML")
     ap.add_argument("--imagens", type=Path, default=None,
-                    help="Pasta com foto1.png, foto2.png, foto3.png, cmila.png, om.png, brasao.png (só prévia)")
+                    help="Pasta com foto1.png, foto2.png, foto3.png, cmila.png, om.png, brasao.png (prévias)")
+    ap.add_argument("--modelos", default="ABC")
     a = ap.parse_args()
-    gerar_idml(a.idml)
-    print(f"IDML: {a.idml}")
-    if a.previa:
-        gerar_previa(a.previa, a.imagens)
-        print(f"Prévia: {a.previa}")
+    for chave in a.modelos:
+        arq, titulo, fn = MODELOS[chave]
+        layout, est = fn()
+        gerar_idml(layout, est, a.saida / f"{arq}.idml", titulo)
+        print(f"IDML: {a.saida / (arq + '.idml')}")
+        if a.previas:
+            a.previas.mkdir(parents=True, exist_ok=True)
+            gerar_previa(layout, est, a.previas / f"{arq}.html", a.imagens, titulo)
 
 
 if __name__ == "__main__":
