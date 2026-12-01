@@ -63,11 +63,17 @@ projeto em [`docs/especificacao-cartilha.md`](docs/especificacao-cartilha.md).
 
 - **C Mil A por UF**, com a exceção de **MG por município**: Uberlândia e
   Araguari → CMP; demais municípios mineiros → CML (`etl/config/c_mil_a.json`).
-- **Órgão Gestor pela Ação Orçamentária** (`etl/config/orgao_gestor.json`),
-  com a regra especial da Ação `2000`: Unidade Orçamentária `52221` (IMBEL) →
-  **IMBEL**; caso contrário → **SEF**.
-- **Órgão gestor por título** (`orgaos_por_titulo`): projetos de "cursos
-  profissionalizantes" pertencem ao **COTER**.
+- **Órgão Gestor pela coluna ODS da planilha de controle** das propostas: o
+  script `etl/importar_ods.py` casa cada página das cartilhas com a proposta
+  "Aguardando Cadastramento" correspondente e grava só o ODS de cada página em
+  `etl/config/ods_planilha.json` (a planilha não vai para o repositório).
+- **Páginas sem par na planilha** (ex.: proposta que mudou de status depois
+  da impressão, ou cartilha nova ainda não importada) usam a regra pela
+  **Ação Orçamentária** (`etl/config/orgao_gestor.json`), com a regra especial
+  da Ação `2000` (UO `52221` → **IMBEL**; caso contrário → **SEF**) e a regra
+  por título (cursos profissionalizantes → **COTER**). O detalhe do projeto
+  indica "definido pela ação orçamentária" nesses casos, e o
+  `build_report.json` lista essas páginas.
 - **Códigos de Ação não mapeados** nunca recebem classificação inferida: o
   projeto aparece com selo **"⚠ a confirmar"** e o código é listado no
   `build_report.json`.
@@ -77,9 +83,11 @@ projeto em [`docs/especificacao-cartilha.md`](docs/especificacao-cartilha.md).
 ```
 ├── etl/
 │   ├── build.py                 # pipeline: lista PDFs → extrai → classifica → divide
+│   ├── importar_ods.py          # lê a planilha de controle e gera config/ods_planilha.json
 │   ├── requirements.txt
 │   └── config/
 │       ├── app.json             # exercício, repositório de dados, aviso de edição
+│       ├── ods_planilha.json    # órgão gestor (ODS) por página — gerado por importar_ods.py
 │       ├── orgao_gestor.json    # tabela Ação → Órgão Gestor (editável)
 │       └── c_mil_a.json         # tabela UF → C Mil A + regra de MG (editável)
 ├── site/

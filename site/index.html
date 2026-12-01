@@ -285,6 +285,7 @@ html.embed .kpis{margin-top:14px}
 @media(min-width:560px){.grade-dados{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .dado{background:var(--superficie);padding:11px 13px}
 .dado.largo{grid-column:1/-1}
+.fonte-orgao{font-size:.7rem;font-weight:500;color:var(--tinta-3)}
 .dado .rotulo{font-size:.66rem;font-weight:600;text-transform:uppercase;letter-spacing:.07em;color:var(--tinta-3)}
 .dado .valor-d{font-size:.9rem;font-weight:600;color:var(--tinta);word-break:break-word}
 .aviso-classificacao{display:flex;gap:10px;background:var(--alerta-bg);border:1px solid var(--alerta-bd);color:var(--alerta-tx);
@@ -682,7 +683,8 @@ function abrirDetalhe(id){
       '<div class="bloco"><h4>Objetivo</h4><p>'+esc(p.objetivo||"—")+'</p></div>'+
       '<div class="bloco"><h4>OM Beneficiada</h4><p>'+esc(p.omBeneficiada||"—")+'</p></div>'+
       '<div class="grade-dados">'+
-        dado("Órgão gestor", esc((p.orgaosGestores||[p.orgaoGestor]).join(" · "))+(p.orgaoGestorConfirmado?"":" ⚠"))+
+        dado("Órgão gestor", esc((p.orgaosGestores||[p.orgaoGestor]).join(" · "))+(p.orgaoGestorConfirmado?"":" ⚠")+
+          (p.orgaoGestorFonte==="acao"?'<div class="fonte-orgao">definido pela ação orçamentária</div>':""))+
         dado("Ação orçamentária", esc(p.acaoOrcamentaria||"—"))+
         dado("Modalidade de aplicação", esc(p.modalidadeAplicacao||"—"))+
         dado("Função", esc(p.funcao||"—"))+

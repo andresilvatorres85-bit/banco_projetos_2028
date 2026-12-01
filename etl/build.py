@@ -342,6 +342,35 @@ def classify_orgao_gestor(acao: str, uo_codigo, orgao_cfg: dict):
     return None, False  # NÃO CLASSIFICADO — nunca inferir
 
 
+def chave_projeto(fields: dict) -> str:
+    """Identifica uma página pelo que está impresso nela (UF, cidade, ação,
+    total e título). Usada para ligar a página ao ODS da planilha de controle
+    (etl/config/ods_planilha.json, gerado por etl/importar_ods.py)."""
+    def norm(x):
+        return re.sub(r"\s+", " ", strip_accents(str(x or "")).upper()).strip()
+    total = fields.get("total")
+    total = f"{total:.2f}" if isinstance(total, (int, float)) else ""
+    return "|".join([norm(fields.get("uf")), norm(fields.get("cidade")),
+                     norm(fields.get("acaoOrcamentaria")), total,
+                     norm(fields.get("titulo"))])
+
+
+def load_ods_planilha():
+    """Mapa chave da página -> ODS (órgão gestor) vindo da planilha."""
+    arq = CONFIG_DIR / "ods_planilha.json"
+    if not arq.exists():
+        return {}
+    with open(arq, encoding="utf-8") as f:
+        dados = json.load(f)
+    return {item["chave"]: item["ods"] for item in dados.get("projetos", [])}
+
+
+def normalizar_ods(ods: str, orgao_cfg: dict) -> str:
+    ods = re.sub(r"\s+", " ", str(ods or "")).strip()
+    mapa = orgao_cfg.get("ods_planilha", {}).get("normalizar", {})
+    return mapa.get(ods, ods)
+
+
 def regras_por_titulo(titulo: str, orgao_cfg: dict):
     """Regras de órgão gestor por palavra-chave no título (configurável).
 
@@ -378,6 +407,7 @@ def main():
     args = ap.parse_args()
 
     orgao_cfg, cmila_cfg = load_config()
+    ods_planilha = load_ods_planilha()
 
     print("1/4 Listando PDFs…")
     if args.local_dir:
@@ -401,6 +431,7 @@ def main():
         old.unlink()
 
     projects, warnings, unmapped = [], [], {}
+    sem_ods = []
     id_seq = {}
 
     print("2/4 Extraindo e classificando projetos…")
@@ -422,15 +453,24 @@ def main():
                 warnings.append(f"{ctx}: UF {fields['uf']} sem C Mil A mapeado")
             acao = fields["acaoOrcamentaria"]
             uo = fields["unidadeOrcamentaria"]
-            orgao, confirmado = classify_orgao_gestor(
-                acao, uo["codigo"] if uo else None, orgao_cfg)
-            if acao and not confirmado:
-                unmapped.setdefault(acao, []).append(ctx)
-            substituto, extras = regras_por_titulo(fields["titulo"], orgao_cfg)
-            if substituto:
-                orgao_principal, confirmado = substituto, True
+            ods = ods_planilha.get(chave_projeto(fields))
+            if ods:
+                # Fonte principal: coluna ODS da planilha de controle.
+                orgao_principal = normalizar_ods(ods, orgao_cfg)
+                confirmado, extras, fonte = True, [], "planilha"
             else:
-                orgao_principal = orgao if confirmado else "NÃO CLASSIFICADO"
+                # Página sem par na planilha: regra derivada da Ação.
+                fonte = "acao"
+                sem_ods.append(ctx)
+                orgao, confirmado = classify_orgao_gestor(
+                    acao, uo["codigo"] if uo else None, orgao_cfg)
+                if acao and not confirmado:
+                    unmapped.setdefault(acao, []).append(ctx)
+                substituto, extras = regras_por_titulo(fields["titulo"], orgao_cfg)
+                if substituto:
+                    orgao_principal, confirmado = substituto, True
+                else:
+                    orgao_principal = orgao if confirmado else "NÃO CLASSIFICADO"
             lista_orgaos = [orgao_principal]
             for extra in extras:
                 if extra not in lista_orgaos:
@@ -456,6 +496,7 @@ def main():
                 "orgaoGestor": orgao_principal,
                 "orgaosGestores": lista_orgaos,
                 "orgaoGestorConfirmado": confirmado,
+                "orgaoGestorFonte": fonte,
                 "modalidadeAplicacao": fields["modalidadeAplicacao"],
                 "funcao": fields["funcao"],
                 "subfuncao": fields["subfuncao"],
@@ -517,6 +558,13 @@ def main():
         "geradoEm": dataset["geradoEm"],
         "totalPdfs": len(files),
         "totalProjetos": len(projects),
+        "orgaoGestor": {
+            "fonte": "coluna ODS da planilha (etl/config/ods_planilha.json); "
+                     "sem par, regra pela Ação (etl/config/orgao_gestor.json)",
+            "porPlanilha": len(projects) - len(sem_ods),
+            "porAcao": len(sem_ods),
+            "paginasSemOdsDaPlanilha": sem_ods,
+        },
         "acoesNaoMapeadas": {
             k: {"ocorrencias": len(v), "paginas": v} for k, v in sorted(unmapped.items())
         },
@@ -531,6 +579,11 @@ def main():
             print(f"    {k}: {len(v)} ocorrência(s)")
         print("    → complete etl/config/orgao_gestor.json com base em "
               "documentação orçamentária oficial.")
+    print(f"\nÓrgão gestor: {len(projects) - len(sem_ods)} pela planilha (ODS), "
+          f"{len(sem_ods)} pela Ação (sem par na planilha).")
+    if sem_ods and ods_planilha:
+        print("    → páginas novas ou alteradas: rode etl/importar_ods.py com a "
+              "planilha atualizada.")
     if warnings:
         print(f"\n⚠ {len(warnings)} aviso(s) — ver site/data/build_report.json")
     print("\nConcluído.")

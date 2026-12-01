@@ -60,7 +60,25 @@ O segredo `APP_DISPATCH_TOKEN` (no repositório das cartilhas) deve ser um
 *fine-grained personal access token* com **Contents: read-write** neste
 repositório. O workflow já escuta `repository_dispatch: cartilhas-atualizadas`.
 
-## 4. Antes de publicar como edição oficial
+## 4. Atualizar o órgão gestor a partir da planilha de controle
+
+O órgão gestor de cada projeto vem da coluna **ODS** da planilha de controle
+(ex.: `Controle_LEXOR.xlsx`). Sempre que a planilha ou as cartilhas mudarem,
+rode no seu computador (a planilha fica fora do repositório — `*.xlsx` está
+no `.gitignore`):
+
+```bash
+pip install -r etl/requirements.txt
+python3 etl/importar_ods.py --planilha /caminho/Controle_LEXOR.xlsx --local-dir /caminho/cartilhas
+git add etl/config/ods_planilha.json && git commit -m "Atualiza órgão gestor (ODS)" && git push
+```
+
+O script considera só as propostas **"Aguardando Cadastramento"**, lista as
+páginas que ficaram sem par e grava apenas o que já está impresso nas
+cartilhas (UF, cidade, ação, total e título) mais o ODS. Páginas sem par
+usam a regra pela Ação até a próxima importação.
+
+## 5. Antes de publicar como edição oficial
 
 - Em `etl/config/app.json`, aponte `repo_dados` para o repositório das
   cartilhas do PLOA 2028 (e `REPO_DADOS` em
@@ -68,7 +86,7 @@ repositório. O workflow já escuta `repository_dispatch: cartilhas-atualizadas`
 - Revise `etl/config/orgao_gestor.json` e `etl/config/c_mil_a.json` caso as
   ações orçamentárias ou a articulação dos Comandos Militares de Área mudem.
 
-## 5. Testar localmente
+## 6. Testar localmente
 
 Requisitos: Python 3.10+, `poppler-utils` (`pdftotext`/`pdftoppm`) e
 `pip install -r etl/requirements.txt`.
@@ -79,7 +97,7 @@ python3 etl/build.py --local-dir /caminho/cartilhas   # ou usa PDFs já baixados
 cd site && python3 -m http.server 8000                # abra http://localhost:8000
 ```
 
-## 6. Solução de problemas
+## 7. Solução de problemas
 
 | Sintoma | Causa provável / solução |
 |---|---|

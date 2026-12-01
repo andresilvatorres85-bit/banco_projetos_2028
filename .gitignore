@@ -5,3 +5,7 @@ etl/.cache/
 __pycache__/
 *.pyc
 site/previews/
+
+# planilhas de controle (dados internos) nunca vão para o repositório
+*.xlsx
+*.xls
