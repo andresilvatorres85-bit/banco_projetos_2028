@@ -1,0 +1,98 @@
+# Banco de Projetos — Emendas Parlamentares ao PLOA 2028
+
+Aplicativo web estático para consulta e visualização do **Banco de Projetos de
+Emendas Parlamentares do Exército Brasileiro** na edição do **PLOA 2028**,
+gerado automaticamente a partir das cartilhas em PDF.
+
+Nova edição do app do PLOA 2027
+([`banco-projetos-emendas`](https://github.com/andresilvatorres85-bit/banco-projetos-emendas)):
+**mesma estrutura e funcionamento, novo layout e design**.
+
+**Como publicar:** siga o passo a passo em [`DEPLOY.md`](DEPLOY.md).
+
+## O que o app faz
+
+- Lista os projetos extraídos página a página das cartilhas, com título,
+  cidade/UF, OM beneficiada, valor total, órgão gestor e Comando Militar de
+  Área.
+- **6 filtros combináveis** (OM → Cidade → Estado → Ação Orçamentária →
+  C Mil A → Órgão Gestor); as opções de cada filtro se restringem conforme os
+  demais.
+- **Página de detalhe** com todos os campos extraídos (objetivo, unidade
+  orçamentária, função/subfunção/programa, GND3/GND4/total).
+- **Download e visualização do PDF da página do projeto** (não da cartilha
+  inteira), inclusive no app instalado na tela de início.
+- Filtros e projeto aberto refletidos na URL (links compartilháveis); modo
+  embutido (`?embed=1`) para uso dentro de outros sistemas.
+- Estado 100% no navegador de cada usuário (site estático, sem backend).
+
+## Novo layout e design (edição 2028)
+
+- Identidade visual própria: base clara, verde-floresta institucional e as
+  cores do brasão (verde, amarelo-ouro e azul) como acentos; **tema escuro**
+  automático conforme o sistema do usuário.
+- Cabeçalho com selo **PLOA 2028** e faixa de aviso de edição configurável.
+- **Indicadores** que acompanham os filtros: nº de projetos, valor total,
+  custeio (GND3) e investimento (GND4).
+- **Filtros em coluna lateral fixa** no computador e em **painel inferior**
+  no celular; filtros ativos aparecem como *chips* removíveis.
+- Cartões com barra proporcional custeio × investimento.
+- Detalhe do projeto em **gaveta lateral** (tela cheia no celular).
+- Ícones próprios; o PWA "Emendas EB 2028" instala separado do app de 2027.
+
+## Parâmetros da edição
+
+`etl/config/app.json`:
+
+| Campo | Uso |
+|---|---|
+| `exercicio` | Ano do PLOA exibido no selo e no rodapé (gravado no `projects.json`). |
+| `repo_dados` | Repositório (dono/nome) com as cartilhas em PDF. |
+| `aviso_edicao` | Texto da faixa de aviso no topo; `""` oculta a faixa. |
+
+> Enquanto as cartilhas do PLOA 2028 não forem publicadas, `repo_dados`
+> aponta para o repositório atual (`andresilvatorres85-bit/cartilhas`) e a
+> faixa de aviso informa que os projetos exibidos são a base de referência.
+> Quando houver um repositório próprio para 2028, troque `repo_dados` aqui e
+> `REPO_DADOS` em `.github/workflows/build-deploy.yml`.
+
+## Regras de classificação
+
+- **C Mil A por UF**, com a exceção de **MG por município**: Uberlândia e
+  Araguari → CMP; demais municípios mineiros → CML (`etl/config/c_mil_a.json`).
+- **Órgão Gestor pela Ação Orçamentária** (`etl/config/orgao_gestor.json`),
+  com a regra especial da Ação `2000`: Unidade Orçamentária `52221` (IMBEL) →
+  **IMBEL**; caso contrário → **SEF**.
+- **Órgão gestor por título** (`orgaos_por_titulo`): projetos de "cursos
+  profissionalizantes" pertencem ao **COTER**.
+- **Códigos de Ação não mapeados** nunca recebem classificação inferida: o
+  projeto aparece com selo **"⚠ a confirmar"** e o código é listado no
+  `build_report.json`.
+
+## Estrutura
+
+```
+├── etl/
+│   ├── build.py                 # pipeline: lista PDFs → extrai → classifica → divide
+│   ├── requirements.txt
+│   └── config/
+│       ├── app.json             # exercício, repositório de dados, aviso de edição
+│       ├── orgao_gestor.json    # tabela Ação → Órgão Gestor (editável)
+│       └── c_mil_a.json         # tabela UF → C Mil A + regra de MG (editável)
+├── site/
+│   ├── index.html               # aplicativo (HTML+CSS+JS em arquivo único)
+│   ├── manifest.webmanifest     # PWA "Emendas EB 2028"
+│   ├── icon-*.png, assets/brasao.png
+│   ├── data/                    # gerado pelo ETL (projects.json, build_report.json)
+│   └── pdfs/, previews/         # gerados pelo ETL (1 página por projeto)
+├── .github/workflows/build-deploy.yml  # build diário + deploy no GitHub Pages
+└── DEPLOY.md
+```
+
+## Desenvolvimento local
+
+```bash
+pip install -r etl/requirements.txt   # requer também poppler-utils (pdftotext/pdftoppm)
+python3 etl/build.py                  # ou --local-dir <pasta-com-pdfs>
+cd site && python3 -m http.server 8000
+```
