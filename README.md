@@ -10,6 +10,9 @@ Nova edição do app do PLOA 2027
 
 **Como publicar:** siga o passo a passo em [`DEPLOY.md`](DEPLOY.md).
 
+**Layout das cartilhas (InDesign):** medidas, fontes e cores da página de
+projeto em [`docs/especificacao-cartilha.md`](docs/especificacao-cartilha.md).
+
 ## O que o app faz
 
 - Lista os projetos extraídos página a página das cartilhas, com título,
@@ -85,6 +88,7 @@ Nova edição do app do PLOA 2027
 │   ├── icon-*.png, assets/brasao.png
 │   ├── data/                    # gerado pelo ETL (projects.json, build_report.json)
 │   └── pdfs/, previews/         # gerados pelo ETL (1 página por projeto)
+├── docs/especificacao-cartilha.md   # medidas e formatação da cartilha (InDesign)
 ├── .github/workflows/build-deploy.yml  # build diário + deploy no GitHub Pages
 └── DEPLOY.md
 ```
