@@ -220,59 +220,68 @@ def modelo_a():
 # MODELO B — Editorial (foto sangrada, título grande, valor como número de impacto)
 # ---------------------------------------------------------------------------
 def modelo_b():
-    X, W = 168.0, R - 168.0          # coluna de texto: 168–285 (117 mm)
-    c3 = (W - 3) / 3
+    X, W = 168.0, R - 168.0          # coluna de dados: 168–285 (117 mm)
+    G = 1.5
+    c4 = (W - 3 * G) / 4             # 4 células por linha
+    c2 = (W - G) / 2
+    cel = dict(fill="EB Areia", raio=1.5, inset=2.2, valign="CenterAlign")
     est = estilos(
         EB_Título=("Montserrat", "ExtraBold", 21, 23.5, "EB Verde", "LeftAlign", {"Hyphenation": "false", **CAIXA}),
         EB_Título_Longo=("Montserrat", "ExtraBold", 17, 19.5, "EB Verde", "LeftAlign", {"Hyphenation": "false", **CAIXA}),
         EB_Objetivo={"corpo": 10.5, "entre": 13},
         EB_Município={"cor": "EB Verde", "corpo": 8, "entre": 10},
-        EB_Total_Rótulo={"cor": "EB Ouro"},
-        EB_Total_Valor=("Montserrat", "ExtraBold", 30, 32, "EB Verde", "LeftAlign", {}),
+        EB_Selo_Ano=("Montserrat", "ExtraBold", 10, 12, "EB Texto", "CenterAlign", {"Tracking": 60}),
+        EB_Total_Rótulo={"cor": "EB Verde"},
+        EB_Total_Valor=("Montserrat", "ExtraBold", 27, 29, "EB Verde", "LeftAlign", {}),
+        EB_Célula_Valor={"corpo": 11, "entre": 13},
         EB_Nº_Página={"cor": "EB Verde", "alin": "RightAlign"},
         EB_Legenda_Imagem={"cor": "Paper", "alin": "LeftAlign"},
     )
-    est["EB Marca Ano"] = ("Montserrat", "ExtraBold", 100, 100, "EB Verde Claro", "RightAlign", {"Tracking": -20})
-    est["EB GND Linha"] = ("Montserrat", "Medium", 8, 10, "EB Texto", "LeftAlign", {})
     el = [
-        texto("Marca d'água 2028", 150, 150, 150, 50, [("EB Marca Ano", "2028")], valign="BottomAlign"),
+        # foto sangrada e faixa vertical tricolor
         forma("Faixa vertical verde", 141, -BLEED, 1.8, 100 + BLEED, "EB Verde Bandeira"),
         forma("Faixa vertical ouro", 141, 100, 1.8, 50, "EB Ouro"),
         forma("Faixa vertical azul", 141, 150, 1.8, 60 + BLEED, "EB Azul"),
-        forma("Destaque sob o título", X, 66, 22, 1.4, "EB Ouro"),
-        forma("Barra da OM", X, 104, 1.2, 17, "EB Verde Médio"),
-        forma("Fio dados 1", X, 125.5, W, 0.3, "EB Verde Claro"),
-        forma("Fio dados 2", X, 139.5, W, 0.3, "EB Verde Claro"),
-        forma("Fio dados 3", X, 153.5, W, 0.3, "EB Verde Claro"),
-        forma("Fio do rodapé", X, 199, W, 0.3, "EB Ouro"),
         imagem("Foto 1 (sangrada)", -BLEED, -BLEED, 141 + BLEED, PAGE_H + 2 * BLEED, "Foto 1", "foto1.png"),
         imagem("Foto 2", 108, 116, 52, 36, "Foto 2", "foto3.png", raio=2, borda=1.4),
         imagem("Foto 3", 108, 156, 52, 36, "Foto 3", "foto2.png", raio=2, borda=1.4),
-        imagem("Logo do C Mil A", X, 11, 14, 19.5, "Cmdo Mil Área (logo)", "cmila.png"),
-        imagem("Distintivo da OM", 272, 103.5, 13, 18, "Beneficiário (distintivo)", "om.png"),
-        imagem("Brasão EB", X, 201, 6, 8.3, "Brasão EB", "brasao.png"),
-        texto("Chamada", X + 17, 12, W - 17, 4.5, [("EB Chamada", "Banco de Projetos · PLOA 2028")]),
-        texto("Município", X + 17, 17.5, W - 17, 9, [("EB Município", EX["municipio"])], rotulo=COL["municipio"]),
-        texto("Título", X, 36, W, 29, [("EB Título", EX["titulo"])], valign="BottomAlign", rotulo=COL["titulo"]),
-        texto("Objetivo", X, 70, W, 31.5, [("EB Objetivo", EX["objetivo"])], rotulo=COL["objetivo"]),
-        texto("Rótulo OM", X + 4, 104, W - 22, 4.5, [("EB Rótulo", "OM beneficiada")]),
-        texto("OM beneficiada", X + 4, 109, W - 22, 12.5, [("EB OM", EX["om"])], rotulo=COL["om"]),
-        celula("UO", X, 127, W, 11.5, "Unidade orçamentária", "uo", "EB Célula Valor Menor", valign="CenterAlign"),
-        celula("Ação", X, 141, c3, 11.5, "Ação", "acao", valign="CenterAlign"),
-        celula("Função", X + c3 + 1.5, 141, c3, 11.5, "Função", "funcao", valign="CenterAlign"),
-        celula("Subfunção", X + 2 * (c3 + 1.5), 141, c3, 11.5, "Subfunção", "subfuncao", valign="CenterAlign"),
-        celula("Programa", X, 155, c3, 11.5, "Programa", "programa", valign="CenterAlign"),
-        celula("Modalidade", X + c3 + 1.5, 155, 2 * c3 + 1.5, 11.5, "Modalidade de aplicação", "mod",
-               valign="CenterAlign"),
-        texto("Valor total", X, 169, W, 18, [("EB Total Rótulo", "Valor total"), ("EB Total Valor", EX["total"])],
-              valign="CenterAlign", rotulo=COL["total"]),
-        texto("GND3 e GND4", X, 188, W, 9.5,
-              [("EB GND Linha", f"GND3 (custeio): {EX['gnd3']}"),
-               ("EB GND Linha", f"GND4 (investimento): {EX['gnd4']}")], rotulo="Valor GND3 / Valor GND4"),
         texto("Legenda das imagens", 4, 203, 100, 4, [("EB Legenda Imagem", "Imagens ilustrativas.")]),
-        texto("Rodapé EB", X + 8, 201.3, 70, 4, [("EB Rodapé Forte", "Exército Brasileiro")]),
-        texto("Rodapé lema", X + 8, 205, 70, 4, [("EB Rodapé", "Braço Forte – Mão Amiga")]),
-        texto("Número da página", R - 20, 201, 20, 7, [("EB Nº Página", PAGINA)], valign="CenterAlign"),
+        # cabeçalho da coluna
+        imagem("Logo do C Mil A", X, 11, 14, 19.5, "Cmdo Mil Área (logo)", "cmila.png"),
+        texto("Chamada", X + 17, 12, 66, 4.5, [("EB Chamada", "Banco de Projetos")]),
+        texto("Município", X + 17, 17.5, W - 17, 9, [("EB Município", EX["municipio"])], rotulo=COL["municipio"]),
+        texto("Selo PLOA 2028", 257, 10.5, 28, 7, [("EB Selo Ano", "PLOA 2028")], fill="EB Ouro", raio=3.5,
+              valign="CenterAlign"),
+        # título e objetivo
+        texto("Título", X, 33, W, 32, [("EB Título", EX["titulo"])], valign="BottomAlign", rotulo=COL["titulo"]),
+        forma("Destaque sob o título", X, 66, 22, 1.4, "EB Ouro"),
+        texto("Objetivo", X, 70, W, 31.5, [("EB Objetivo", EX["objetivo"])], rotulo=COL["objetivo"]),
+        # OM beneficiada
+        forma("Cartão da OM", X, 104, W, 17, "EB Verde Claro", raio=2),
+        imagem("Distintivo da OM", X + 2.5, 105.5, 10, 14, "Beneficiário (distintivo)", "om.png"),
+        texto("Rótulo OM", X + 15, 106, W - 17.5, 4, [("EB Rótulo", "OM beneficiada")]),
+        texto("OM beneficiada", X + 15, 110.3, W - 17.5, 9.5, [("EB OM", EX["om"])], rotulo=COL["om"]),
+        # classificação orçamentária
+        texto("Rótulo classificação", X, 124, W, 4, [("EB Rótulo", "Classificação orçamentária")]),
+        celula("UO", X, 128.5, 3 * c4 + 2 * G, 13, "Unidade orçamentária", "uo", "EB Célula Valor Menor", **cel),
+        celula("Ação", X + 3 * (c4 + G), 128.5, c4, 13, "Ação", "acao", **cel),
+        celula("Função", X, 143, c4, 13, "Função", "funcao", **cel),
+        celula("Subfunção", X + (c4 + G), 143, c4, 13, "Subfunção", "subfuncao", **cel),
+        celula("Programa", X + 2 * (c4 + G), 143, c4, 13, "Programa", "programa", **cel),
+        celula("Modalidade", X + 3 * (c4 + G), 143, c4, 13, "Modalidade", "mod", **cel),
+        # valores
+        forma("Barra do valor total", X, 158.5, 1.6, 20, "EB Verde Médio"),
+        texto("Valor total", X + 1.6, 158.5, W - 1.6, 20,
+              [("EB Total Rótulo", "Valor total"), ("EB Total Valor", EX["total"])],
+              fill="EB Verde Claro", inset=3.2, valign="CenterAlign", rotulo=COL["total"]),
+        celula("GND3", X, 180, c2, 13.5, "GND3 · custeio", "gnd3", **cel),
+        celula("GND4", X + c2 + G, 180, c2, 13.5, "GND4 · investimento", "gnd4", **cel),
+        # rodapé
+        forma("Fio do rodapé", X, 197.5, W, 0.3, "EB Ouro"),
+        imagem("Brasão EB", X, 199.5, 6, 8.3, "Brasão EB", "brasao.png"),
+        texto("Rodapé EB", X + 8, 199.8, 70, 4, [("EB Rodapé Forte", "Exército Brasileiro")]),
+        texto("Rodapé lema", X + 8, 203.5, 70, 4, [("EB Rodapé", "Braço Forte – Mão Amiga")]),
+        texto("Número da página", R - 20, 199.5, 20, 7, [("EB Nº Página", PAGINA)], valign="CenterAlign"),
     ]
     return el, est
 

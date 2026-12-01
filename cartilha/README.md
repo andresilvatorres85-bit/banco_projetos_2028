@@ -9,7 +9,7 @@ médias só em blocos pequenos e tons escuros apenas no texto.
 | Modelo | Conceito | Arquivo IDML | Prévia |
 |---|---|---|---|
 | **A — Institucional** | Evolução do primeiro modelo: cabeçalho claro em verde-suave, selo "PLOA 2028" em ouro, foto de destaque + 2 fotos, dados em grade e valor total em bloco verde-médio. | `modelo-A-institucional.idml` | `previa-modelo-A-institucional.png` |
-| **B — Editorial** | Meia página com **foto sangrada**, faixa vertical verde-ouro-azul, duas fotos com moldura branca "sobrepostas", título grande e o **valor total como número de impacto** sobre um "2028" gigante em marca-d'água. | `modelo-B-editorial.idml` | `previa-modelo-B-editorial.png` |
+| **B — Editorial** | Meia página com **foto sangrada**, faixa vertical verde-ouro-azul e duas fotos com moldura branca "sobrepostas". Na coluna de dados: título grande, objetivo, cartão da OM com distintivo, bloco **"Classificação orçamentária"** (UO e Ação; Função, Subfunção, Programa e Modalidade), **valor total em faixa de destaque** e GND3/GND4 em células próprias. Selo "PLOA 2028" em ouro no topo. | `modelo-B-editorial.idml` | `previa-modelo-B-editorial.png` |
 | **C — Painel** | Topo areia com **faixa diagonal** verde e filete ouro trazendo o valor total e o GND3/GND4; **tira de 3 fotos**; dados em blocos com filete ouro (infográfico) e a **funcional programática** completa. | `modelo-C-painel.idml` | `previa-modelo-C-painel.png` |
 
 `previas-modelos-2028.pdf` reúne as três prévias. As fotos e logotipos das
@@ -59,8 +59,8 @@ mesmas fontes já usadas nas cartilhas. Principais estilos:
 | EB Título | Montserrat Bold 18/20,5 | Montserrat ExtraBold 21/23,5 | Montserrat Bold 19/22 |
 | EB Título Longo (títulos com mais de ~90 caracteres) | 15/17 | 17/19,5 | 15,5/18 |
 | EB Objetivo (Calibri, justificado) | 11/13,5 | 10,5/13 | 10,5/13 |
-| EB Total Valor (Montserrat ExtraBold) | 20 pt, branco | **30 pt**, verde | 22 pt, branco |
-| EB Célula Rótulo / Valor | 6,5 / 12 pt | 6,5 / 12 pt | 6,5 / 12 pt |
+| EB Total Valor (Montserrat ExtraBold) | 20 pt, branco | **27 pt**, verde | 22 pt, branco |
+| EB Célula Rótulo / Valor | 6,5 / 12 pt | 6,5 / 11 pt | 6,5 / 12 pt |
 
 Os três modelos foram testados nas prévias com os textos mais longos da base
 atual (870 projetos): título de 104 caracteres (com `EB Título Longo`),
