@@ -75,11 +75,31 @@ atual (870 projetos): título de 104 caracteres (com `EB Título Longo`),
 objetivo de 399 caracteres, nome de OM de 98 caracteres e valor de
 R$ 31.800.000,00. Tudo coube nas molduras.
 
+## Objeto e objetivo sempre com a maior fonte possível
+
+O script **`ajustar_textos.jsx`** deixa o **Objeto** (título) e a
+**Justificativa do Objeto** (objetivo) de cada página com o **maior corpo que
+cabe na moldura**: textos curtos crescem, textos longos diminuem até caber.
+Ele encontra as molduras pelo Rótulo de script, em todas as páginas do
+documento, e ajusta a entrelinha junto com o corpo.
+
+| Moldura (Rótulo de script) | Corpo mínimo | Corpo máximo | Entrelinha |
+|---|---|---|---|
+| Objeto | 12 pt | 34 pt | 114% do corpo |
+| Justificativa do Objeto | 8 pt | 20 pt | 123% do corpo |
+
+Para usar: copie `ajustar_textos.jsx` para a pasta de scripts do InDesign
+(Janela › Utilitários › Scripts › clique com o botão direito em "Usuário" ›
+Mostrar no Explorer/Finder), abra a cartilha e dê clique duplo no script.
+Rode de novo sempre que um texto mudar. Ctrl+Z desfaz tudo de uma vez. Se
+algum texto não couber nem no corpo mínimo, o script avisa. As prévias usam
+a mesma regra. Os limites ficam na tabela `AJUSTE` de `gerar_modelo_pagina.py`.
+
 ## Como usar no InDesign
 
 1. Abra o `.idml` do modelo escolhido (Arquivo › Abrir) e salve como `.indd`.
 2. Para cada projeto, duplique a página e substitua textos e imagens; os
-   estilos já estão aplicados.
+   estilos já estão aplicados. Ao final, rode `ajustar_textos.jsx`.
 3. Para preencher em lote, use **Mesclagem de dados** com um arquivo exportado
    da planilha de controle (só as propostas "Aguardando Cadastramento"),
    trocando o texto de exemplo de cada moldura pelo campo indicado no Rótulo

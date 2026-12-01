@@ -357,7 +357,7 @@ def modelo_c():
         forma("Chip do município", 31, 17.5, 92, 6.5, "EB Verde Claro", raio=3.25),
         texto("Município", 34, 17.5, 88, 6.5, [("EB Chip", EX["municipio"])], valign="CenterAlign",
               rotulo=COL["municipio"]),
-        texto("Título", L, 33, 158, 28, [("EB Título", EX["titulo"])], valign="CenterAlign", rotulo=COL["titulo"]),
+        texto("Título", L, 33, 150, 28, [("EB Título", EX["titulo"])], valign="CenterAlign", rotulo=COL["titulo"]),
         texto("Diagonal: PLOA 2028", 200, 9, R - 200, 24,
               [("EB Diagonal Chamada", "Emendas parlamentares"), ("EB Diagonal Ano", "PLOA 2028")],
               valign="BottomAlign"),
@@ -399,6 +399,67 @@ def modelo_c():
         texto("Número da página", 274, 197.5, 11, 11, [("EB Nº Página", PAGINA)], valign="CenterAlign"),
     ]
     return el, est
+
+
+# ---------------------------------------------------------------------------
+# Ajuste automático do corpo: Objeto (título) e Justificativa do Objeto
+# (objetivo) ficam sempre com a MAIOR fonte que cabe na moldura.
+# rótulo da moldura: (corpo mínimo, corpo máximo, entrelinha/corpo)
+# ---------------------------------------------------------------------------
+AJUSTE = {
+    "Objeto": (12, 34, 1.14),
+    "Justificativa do Objeto": (8, 20, 1.23),
+}
+
+JSX = r"""// ajustar_textos.jsx — Banco de Projetos, cartilha PLOA 2028
+// Deixa o OBJETO (título) e o OBJETIVO de cada página com a MAIOR fonte que
+// cabe na moldura. Procura as molduras pelo Rótulo de script ("Objeto" e
+// "Justificativa do Objeto"), em todas as páginas do documento aberto.
+// Uso: Janela > Utilitários > Scripts > clique duplo em ajustar_textos.jsx
+// (copie o arquivo para a pasta "Scripts Panel" do InDesign). Desfazer: Ctrl+Z.
+#target indesign
+var REGRAS = %s;  // rótulo: [corpo mínimo, corpo máximo, entrelinha/corpo]
+
+function aplicar(texto, corpo, razao) {
+    texto.pointSize = corpo;
+    texto.leading = Math.round(corpo * razao * 10) / 10;
+}
+
+function ajustar(moldura, regra) {
+    var texto = moldura.parentStory.texts[0];
+    if (texto.contents === "") return false;
+    var lo = regra[0], hi = regra[1], melhor = regra[0];
+    for (var i = 0; i < 14; i++) {               // busca binária (precisão ~0,01 pt)
+        var meio = (lo + hi) / 2;
+        aplicar(texto, meio, regra[2]);
+        moldura.parentStory.recompose();
+        if (moldura.overflows) { hi = meio; } else { melhor = meio; lo = meio; }
+    }
+    aplicar(texto, Math.floor(melhor * 4) / 4, regra[2]);   // arredonda para 0,25 pt
+    moldura.parentStory.recompose();
+    return true;
+}
+
+function principal() {
+    if (app.documents.length === 0) { alert("Abra a cartilha antes de rodar o script."); return; }
+    var itens = app.activeDocument.allPageItems, feitos = 0, sobrando = 0;
+    for (var i = 0; i < itens.length; i++) {
+        var it = itens[i];
+        if (!(it instanceof TextFrame) || !REGRAS.hasOwnProperty(it.label)) continue;
+        if (ajustar(it, REGRAS[it.label])) { feitos++; if (it.overflows) sobrando++; }
+    }
+    alert(feitos + " molduras ajustadas." + (sobrando ?
+          "\n" + sobrando + " ainda não cabem no corpo mínimo: revise o texto." : ""));
+}
+
+app.doScript(principal, ScriptLanguage.JAVASCRIPT, undefined,
+             UndoModes.ENTIRE_SCRIPT, "Ajustar Objeto e Objetivo");
+"""
+
+
+def gerar_jsx(destino: Path):
+    regras = "{" + ", ".join(f'"{k}": [{a}, {b}, {c}]' for k, (a, b, c) in AJUSTE.items()) + "}"
+    destino.write_text(JSX % regras, encoding="utf-8")
 
 
 MODELOS = {
@@ -709,7 +770,9 @@ def gerar_previa(layout, est, destino: Path, imagens: Path | None, titulo: str, 
         else:
             ps = "".join(f'<p class="{_css_classe(s)}">{numero if t == PAGINA else html.escape(t)}</p>'
                          for s, t in e["pars"])
-            divs.append(f'<div title="{html.escape(e["nome"])}" style="{caixa}'
+            aj = AJUSTE.get(e["rotulo"])
+            dados = (f' data-min="{aj[0]}" data-max="{aj[1]}" data-razao="{aj[2]}"' if aj else "")
+            divs.append(f'<div title="{html.escape(e["nome"])}"{dados} style="{caixa}'
                         f'background:{RGB.get(e["fill"], "transparent")};border-radius:{e["raio"]}mm;'
                         f'padding:{e["inset"]}mm;box-sizing:border-box;display:flex;flex-direction:column;'
                         f'justify-content:{valign[e["valign"]]};overflow:hidden">{ps}</div>')
@@ -719,7 +782,22 @@ def gerar_previa(layout, est, destino: Path, imagens: Path | None, titulo: str, 
 <style>@page{{size:{PAGE_W}mm {PAGE_H}mm;margin:0}}html,body{{margin:0;background:#fff}}
 .pagina{{position:relative;width:{PAGE_W}mm;height:{PAGE_H}mm;overflow:hidden;background:#fff}}
 .pagina>div{{position:absolute}}p{{margin:0}}{''.join(css)}</style></head>
-<body><div class="pagina">{''.join(divs)}</div></body></html>""", encoding="utf-8")
+<body><div class="pagina">{''.join(divs)}</div>
+<script>
+// mesma regra do ajustar_textos.jsx: maior corpo que cabe na moldura
+document.fonts.ready.then(function(){{
+  document.querySelectorAll('[data-min]').forEach(function(d){{
+    var p=d.querySelector('p'), lo=+d.dataset.min, hi=+d.dataset.max, r=+d.dataset.razao, ok=lo;
+    function cabe(c){{ p.style.fontSize=c+'pt'; p.style.lineHeight=(c*r)+'pt';
+      var cs=getComputedStyle(d), alt=d.clientHeight-parseFloat(cs.paddingTop)-parseFloat(cs.paddingBottom);
+      var h=0; d.querySelectorAll('p').forEach(function(q){{h+=q.getBoundingClientRect().height;}});
+      return h<=alt+0.5 && p.scrollWidth<=p.clientWidth+0.5; }}
+    for(var i=0;i<14;i++){{ var m=(lo+hi)/2; if(cabe(m)){{ok=m;lo=m;}} else hi=m; }}
+    cabe(Math.floor(ok*4)/4);
+  }});
+  window.__ajustado=true;
+}});
+</script></body></html>""", encoding="utf-8")
 
 
 def main():
@@ -731,6 +809,8 @@ def main():
                     help="Pasta com foto1.png, foto2.png, foto3.png, cmila.png, om.png, brasao.png (prévias)")
     ap.add_argument("--modelos", default="ABC")
     a = ap.parse_args()
+    gerar_jsx(a.saida / "ajustar_textos.jsx")
+    print(f"Script InDesign: {a.saida / 'ajustar_textos.jsx'}")
     for chave in a.modelos:
         arq, titulo, fn = MODELOS[chave]
         layout, est = fn()
