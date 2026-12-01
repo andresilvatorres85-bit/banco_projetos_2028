@@ -10,6 +10,8 @@ Nova edição do app do PLOA 2027
 
 **Como publicar:** siga o passo a passo em [`DEPLOY.md`](DEPLOY.md).
 
+**Novo modelo da página de projeto (InDesign, PLOA 2028):** [`cartilha/`](cartilha/README.md).
+
 **Layout das cartilhas (InDesign):** medidas, fontes e cores da página de
 projeto em [`docs/especificacao-cartilha.md`](docs/especificacao-cartilha.md).
 
@@ -100,6 +102,7 @@ projeto em [`docs/especificacao-cartilha.md`](docs/especificacao-cartilha.md).
 │   ├── icon-*.png, assets/brasao.png
 │   ├── data/                    # gerado pelo ETL (projects.json, build_report.json)
 │   └── pdfs/, previews/         # gerados pelo ETL (1 página por projeto)
+├── cartilha/                      # novo modelo da página de projeto (IDML + prévia)
 ├── docs/especificacao-cartilha.md   # medidas e formatação da cartilha (InDesign)
 ├── .github/workflows/build-deploy.yml  # build diário + deploy no GitHub Pages
 └── DEPLOY.md
