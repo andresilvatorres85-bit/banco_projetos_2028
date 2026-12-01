@@ -10,7 +10,7 @@ médias só em blocos pequenos e tons escuros apenas no texto.
 |---|---|---|---|
 | **A — Institucional** | Evolução do primeiro modelo: cabeçalho claro em verde-suave, selo "PLOA 2028" em ouro, foto de destaque + 2 fotos, dados em grade e valor total em bloco verde-médio. | `modelo-A-institucional.idml` | `previa-modelo-A-institucional.png` |
 | **B — Editorial** | Meia página com **foto sangrada**, faixa vertical verde-ouro-azul e duas fotos com moldura branca "sobrepostas". Na coluna de dados: título grande, objetivo, cartão da OM com distintivo, bloco **"Classificação orçamentária"** (UO e Ação; Função, Subfunção, Programa e Modalidade), **valor total em faixa de destaque** e GND3/GND4 em células próprias. Selo "PLOA 2028" em ouro no topo. | `modelo-B-editorial.idml` | `previa-modelo-B-editorial.png` |
-| **C — Painel** | Topo areia com **faixa diagonal** verde e filete ouro trazendo o valor total e o GND3/GND4; **tira de 3 fotos**; dados em blocos com filete ouro (infográfico) e a **funcional programática** completa. | `modelo-C-painel.idml` | `previa-modelo-C-painel.png` |
+| **C — Painel** | Topo areia com **faixa diagonal** verde e filete ouro trazendo "PLOA 2028" e a **funcional programática** completa; **tira de 3 fotos**; embaixo, objetivo e cartão da OM à esquerda e, à direita, a mesma disposição de dados do modelo B: **"Classificação orçamentária"** em células, **valor total em faixa de destaque** e GND3/GND4 em células próprias. | `modelo-C-painel.idml` | `previa-modelo-C-painel.png` |
 
 `previas-modelos-2028.pdf` reúne as três prévias. As fotos e logotipos das
 prévias são do projeto "Ônibus e equipamentos de apoio" (cartilha do Acre),
@@ -38,7 +38,7 @@ só para ilustrar; nos IDML as molduras de imagem vêm vazias.
 | EB Areia | 3 4 12 0 | 19% | fundos de células e do topo (C) |
 | EB Azul Claro | 15 5 0 0 | 20% | faixa da funcional (C) |
 | EB Ouro Claro | 0 6 30 0 | 36% | reserva para destaques |
-| EB Ouro | 0 25 90 0 | 115% | selo (A), filetes, diagonal (C), círculo da página (C) |
+| EB Ouro | 0 25 90 0 | 115% | selos (A, B), filetes, diagonal (C), círculo da página (C) |
 | EB Verde Médio | 65 10 55 0 | 130% | valor total (A), diagonal (C), detalhes |
 | EB Verde Bandeira | 90 5 100 0 | 195% | só filetes finos |
 | EB Azul | 90 55 0 0 | 145% | filetes e textos de destaque |
@@ -59,8 +59,8 @@ mesmas fontes já usadas nas cartilhas. Principais estilos:
 | EB Título | Montserrat Bold 18/20,5 | Montserrat ExtraBold 21/23,5 | Montserrat Bold 19/22 |
 | EB Título Longo (títulos com mais de ~90 caracteres) | 15/17 | 17/19,5 | 15,5/18 |
 | EB Objetivo (Calibri, justificado) | 11/13,5 | 10,5/13 | 10,5/13 |
-| EB Total Valor (Montserrat ExtraBold) | 20 pt, branco | **27 pt**, verde | 22 pt, branco |
-| EB Célula Rótulo / Valor | 6,5 / 12 pt | 6,5 / 11 pt | 6,5 / 12 pt |
+| EB Total Valor (Montserrat ExtraBold) | 20 pt, branco | **27 pt**, verde | 24 pt, verde |
+| EB Célula Rótulo / Valor | 6,5 / 12 pt | 6,5 / 11 pt | 6,5 / 11 pt |
 
 Os três modelos foram testados nas prévias com os textos mais longos da base
 atual (870 projetos): título de 104 caracteres (com `EB Título Longo`),
