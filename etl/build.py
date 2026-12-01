@@ -471,6 +471,13 @@ def main():
                     orgao_principal, confirmado = substituto, True
                 else:
                     orgao_principal = orgao if confirmado else "NÃO CLASSIFICADO"
+            # Órgãos ADICIONAIS pela Unidade Orçamentária (ex.: UO 52221 →
+            # IMBEL): o projeto aparece também nesse filtro, sem trocar o
+            # órgão principal vindo da planilha.
+            uo_cod = uo["codigo"] if uo else None
+            extra_uo = orgao_cfg.get("orgaos_adicionais_por_uo", {}).get(uo_cod)
+            if extra_uo:
+                extras = list(extras) + [extra_uo]
             lista_orgaos = [orgao_principal]
             for extra in extras:
                 if extra not in lista_orgaos:

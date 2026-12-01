@@ -40,5 +40,9 @@
       "E M E": "EME",
       "DECEX": "DECEx"
     }
+  },
+  "orgaos_adicionais_por_uo": {
+    "_descricao": "Unidade Orçamentária -> órgão ADICIONADO ao filtro de Órgão Gestor (o principal continua sendo o ODS). UO 52221 = Indústria de Material Bélico (cartilhas da IMBEL).",
+    "52221": "IMBEL"
   }
 }

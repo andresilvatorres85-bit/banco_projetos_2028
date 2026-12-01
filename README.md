@@ -67,6 +67,10 @@ projeto em [`docs/especificacao-cartilha.md`](docs/especificacao-cartilha.md).
   script `etl/importar_ods.py` casa cada página das cartilhas com a proposta
   "Aguardando Cadastramento" correspondente e grava só o ODS de cada página em
   `etl/config/ods_planilha.json` (a planilha não vai para o repositório).
+- **IMBEL como filtro adicional**: projetos da Unidade Orçamentária `52221`
+  (Indústria de Material Bélico — as cartilhas da IMBEL) aparecem também no
+  filtro **IMBEL**, mantendo o ODS como órgão principal
+  (`orgaos_adicionais_por_uo` em `etl/config/orgao_gestor.json`).
 - **Páginas sem par na planilha** (ex.: proposta que mudou de status depois
   da impressão, ou cartilha nova ainda não importada) usam a regra pela
   **Ação Orçamentária** (`etl/config/orgao_gestor.json`), com a regra especial
