@@ -222,6 +222,11 @@ html.embed .kpis{margin-top:14px}
 .tag.acao{background:var(--ouro-suave);color:var(--ouro-tinta)}
 .tag.orgao{background:var(--azul-suave);color:var(--azul-tinta)}
 .tag.aviso{background:var(--alerta-bg);color:var(--alerta-tx);border:1px solid var(--alerta-bd)}
+.card-nr{display:flex;align-items:center;justify-content:space-between;gap:8px;font-family:var(--fonte-num);
+  font-size:.8rem;font-weight:600;letter-spacing:.04em;color:var(--tinta-3)}
+.pend-badge{display:inline-flex;align-items:center;gap:4px;font-family:var(--fonte);font-size:.66rem;font-weight:700;
+  padding:2px 7px;border-radius:6px;background:var(--alerta-bg);color:var(--alerta-tx);border:1px solid var(--alerta-bd)}
+.pend-badge .ico{width:12px;height:12px}
 .card h3{font-size:.95rem;font-weight:600;line-height:1.35;color:var(--tinta)}
 .meta{display:flex;flex-direction:column;gap:3px;font-size:.8rem;color:var(--tinta-2)}
 .meta div{display:flex;gap:6px;align-items:flex-start;min-width:0}
@@ -291,6 +296,15 @@ html.embed .kpis{margin-top:14px}
 .aviso-classificacao{display:flex;gap:10px;background:var(--alerta-bg);border:1px solid var(--alerta-bd);color:var(--alerta-tx);
   border-radius:var(--raio-p);padding:10px 12px;font-size:.83rem}
 .aviso-classificacao .ico{margin-top:2px}
+.detalhe-topo .nr-topo{font-family:var(--fonte-num);font-size:.9rem;font-weight:600;letter-spacing:.05em;
+  color:rgba(255,255,255,.78);margin-bottom:2px}
+.pendencias{background:var(--alerta-bg);border:1px solid var(--alerta-bd);color:var(--alerta-tx);border-radius:var(--raio);padding:12px 14px}
+.pendencias h4{display:flex;align-items:center;gap:8px;font-size:.85rem;font-weight:700;margin-bottom:6px}
+.pendencias ul{list-style:none;display:grid;gap:5px;margin:0;padding:0}
+.pendencias li{font-size:.85rem;line-height:1.35;display:flex;gap:8px;align-items:baseline}
+.pendencias li b{flex:none;font-size:.64rem;text-transform:uppercase;letter-spacing:.06em;padding:1px 6px;border-radius:4px;
+  border:1px solid var(--alerta-bd)}
+.pendencias .nota{font-size:.75rem;opacity:.85;margin-top:8px}
 .fonte-info{font-size:.75rem;color:var(--tinta-3);display:flex;gap:6px}
 .fonte-info .ico{margin-top:3px}
 
@@ -392,6 +406,8 @@ footer .ed{font-family:var(--fonte-num);font-weight:700;font-size:.95rem;letter-
               <option value="valor-asc">Menor valor</option>
               <option value="titulo">Título (A–Z)</option>
               <option value="cidade">Cidade (A–Z)</option>
+              <option value="nr">Nº da proposta</option>
+              <option value="pendencias">Com pendências primeiro</option>
             </select>
           </label>
           <button class="btn-filtros" id="btnFiltros" type="button" aria-expanded="false" aria-controls="painelFiltros">
@@ -540,6 +556,23 @@ function divisao(g3, g4, comLegenda){
   return html;
 }
 
+function nPend(p){ return (p.pendencias||[]).length; }
+var TIPO_PEND = {brasao:"Brasão", imagem:"Imagem", dados:"Dados", valor:"Valores", texto:"Texto", outro:"Outro"};
+function badgePend(p){
+  var n = nPend(p);
+  return n ? '<span class="pend-badge" title="Proposta com informação ou imagem pendente — abra para ver">'+ico("alerta")+
+    n+(n>1?" pendências":" pendência")+'</span>' : "";
+}
+function blocoPendencias(p){
+  var l = p.pendencias||[];
+  if(!l.length) return "";
+  return '<div class="pendencias" role="note"><h4>'+ico("alerta")+'Falta informação ou imagem nesta proposta</h4><ul>'+
+    l.map(function(x){
+      var t = String(x.texto||""); t = t.charAt(0).toUpperCase()+t.slice(1);
+      return '<li><b>'+esc(TIPO_PEND[x.tipo]||x.tipo)+'</b><span>'+esc(t)+'</span></li>';
+    }).join("")+
+    '</ul><div class="nota">A página do projeto foi gerada assim mesmo; ela será atualizada quando o item for enviado ou corrigido.</div></div>';
+}
 function tagsProjeto(p){
   var h = p.orgaoGestorConfirmado
     ? '<span class="tag orgao">'+esc(p.orgaoGestor)+'</span>'
@@ -602,6 +635,8 @@ function render(){
     if(ordenacao==="valor-desc") lista.sort(function(a,b){return (b.total||0)-(a.total||0);});
     else if(ordenacao==="valor-asc") lista.sort(function(a,b){return (a.total||0)-(b.total||0);});
     else if(ordenacao==="titulo") lista.sort(function(a,b){return a.titulo.localeCompare(b.titulo,"pt-BR");});
+    else if(ordenacao==="nr") lista.sort(function(a,b){return String(a.nr||a.id).localeCompare(String(b.nr||b.id),"pt-BR",{numeric:true});});
+    else if(ordenacao==="pendencias") lista.sort(function(a,b){return nPend(b)-nPend(a);});
     else if(ordenacao==="cidade") lista.sort(function(a,b){
       return (a.cidade+a.uf).localeCompare(b.cidade+b.uf,"pt-BR");});
   }
@@ -609,8 +644,9 @@ function render(){
   var html = '<div class="grade">';
   lista.forEach(function(p){
     html += '<article class="card" tabindex="0" role="button" data-id="'+esc(p.id)+'" '+
-      'aria-label="Ver detalhes: '+esc(p.titulo)+'">'+
+      'aria-label="Ver detalhes'+(p.nr?' da proposta nº '+esc(p.nr):'')+': '+esc(p.titulo)+(nPend(p)?' (com pendências)':'')+'">'+
       '<div class="tags">'+tagsProjeto(p)+'</div>'+
+      (p.nr ? '<div class="card-nr"><span>Nº '+esc(p.nr)+'</span>'+badgePend(p)+'</div>' : "")+
       '<h3>'+esc(p.titulo)+'</h3>'+
       '<div class="meta">'+
         '<div class="local">'+ico("pin")+'<span>'+esc(p.cidade)+' – '+esc(p.uf)+'</span></div>'+
@@ -662,11 +698,13 @@ function abrirDetalhe(id){
     '<div class="detalhe-topo">'+
       '<div class="linha1"><div class="tags">'+tagsProjeto(p)+'</div>'+
         '<button class="icone-btn fechar" type="button" id="btnFechar" aria-label="Fechar">'+ico("x")+'</button></div>'+
+      (p.nr ? '<div class="nr-topo">Proposta nº '+esc(p.nr)+'</div>' : "")+
       '<h2>'+esc(p.titulo)+'</h2>'+
       '<div class="local">'+ico("pin")+esc(p.cidade)+' – '+esc(p.uf)+
         (p.cMilA? ' · '+esc(p.cMilA)+(p.cMilANome?' ('+esc(p.cMilANome)+')':''):'')+'</div>'+
     '</div>'+
     '<div class="detalhe-corpo">'+
+      blocoPendencias(p)+
       avisoOrgao+
       '<div class="valor-hero"><div class="rot">Valor total</div>'+
         '<div class="num">'+brl(p.total)+'</div>'+

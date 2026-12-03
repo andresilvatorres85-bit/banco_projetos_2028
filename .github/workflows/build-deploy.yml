@@ -4,14 +4,13 @@ on:
   # Publica ao alterar o código do app
   push:
     branches: [main]
-  # Reprocessa as cartilhas diariamente (o repositório de dados é separado,
-  # então o agendamento garante que novas cartilhas entrem sem intervenção)
+  # Regera diariamente (o repositório de dados é separado, então o
+  # agendamento garante que planilha, imagens e brasões novos entrem)
   schedule:
     - cron: "0 9 * * *"   # 09:00 UTC = 06:00 em Brasília
   # Permite rodar manualmente pela aba Actions
   workflow_dispatch:
-  # Permite disparo remoto via webhook do repositório de dados (opcional,
-  # ver DEPLOY.md seção 5)
+  # Disparo remoto pelo repositório de dados (opcional, ver DEPLOY.md seção 5)
   repository_dispatch:
     types: [cartilhas-atualizadas]
 
@@ -21,8 +20,9 @@ permissions:
   id-token: write
 
 env:
-  # Repositório com as cartilhas em PDF (mantenha igual a etl/config/app.json)
-  REPO_DADOS: andresilvatorres85-bit/cartilhas
+  # Repositório do gerador das cartilhas (mantenha igual a etl/config/app.json).
+  # É privado: o clone usa o segredo CARTILHAS_TOKEN (ver DEPLOY.md).
+  REPO_DADOS: andresilvatorres85-bit/cartilhas_2028
 
 concurrency:
   group: pages
@@ -35,8 +35,26 @@ jobs:
       - name: Checkout do código
         uses: actions/checkout@v4
 
-      - name: Instalar dependências do sistema (pdftotext)
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils
+      - name: Conferir o segredo de acesso ao repositório de dados
+        env:
+          TOKEN: ${{ secrets.CARTILHAS_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "::error::Falta o segredo CARTILHAS_TOKEN (token com leitura de ${REPO_DADOS}). Ver DEPLOY.md."
+            exit 1
+          fi
+
+      - name: Baixar o gerador, a planilha e as imagens
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.REPO_DADOS }}
+          token: ${{ secrets.CARTILHAS_TOKEN }}
+          path: dados
+
+      - name: Instalar dependências do sistema (pdftoppm e fonte Carlito)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends poppler-utils fonts-crosextra-carlito
 
       - name: Configurar Python
         uses: actions/setup-python@v5
@@ -44,13 +62,24 @@ jobs:
           python-version: "3.12"
 
       - name: Instalar dependências Python
-        run: pip install -r etl/requirements.txt
+        run: pip install -r etl/requirements.txt -r dados/gerador/requirements.txt
 
-      - name: Baixar as cartilhas (clone raso do repositório de dados)
-        run: git clone --depth 1 "https://github.com/${REPO_DADOS}" /tmp/cartilhas
+      - name: Configurar Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
 
-      - name: Rodar ETL (extrai projetos e divide PDFs)
-        run: python etl/build.py --local-dir /tmp/cartilhas
+      - name: Instalar Playwright (Chromium) para montar as páginas
+        run: |
+          npm install -g playwright@1.63.0
+          npx -y playwright@1.63.0 install --with-deps chromium
+          echo "NODE_PATH=$(npm root -g)" >> "$GITHUB_ENV"
+
+      - name: Gerar as páginas das cartilhas a partir da planilha
+        run: python dados/gerador/gerar_cartilhas.py
+
+      - name: Montar os dados do app (projetos, PDFs e pré-visualizações)
+        run: python etl/build_gerador.py --saida dados/saida
 
       - name: Publicar relatório de build no log
         run: |
