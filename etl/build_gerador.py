@@ -157,6 +157,10 @@ def main():
         json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
 
     print(f"{len(projetos)} projetos; {report['projetosComPendencias']} com pendências {dict(tipos)}")
+    # Resumo por texto (ex.: quais campos não couberam), para conferir no log do build.
+    for texto, n in Counter(x["texto"] for p in projetos for x in p["pendencias"]
+                            if x["tipo"] not in ("brasao",)).most_common(15):
+        print(f"  {n:4d}× {texto}")
     for a in avisos:
         print("  ⚠", a)
     if avisos:
