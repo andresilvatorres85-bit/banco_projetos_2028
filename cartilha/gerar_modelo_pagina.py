@@ -724,6 +724,13 @@ def _css_classe(nome):
     return "s-" + _sid(nome).replace(" ", "-")
 
 
+# Ponto focal de cada imagem nas prévias, em % da largura e da altura
+# (arquivo -> (x, y)); padrão: centro. Em molduras estreitas, como a foto
+# sangrada do modelo B, desloca o recorte para o que importa na foto
+# (ex.: a frente de um veículo). Definido por --foco.
+FOCO: dict[str, tuple[float, float]] = {}
+
+
 def gerar_previa(layout, est, destino: Path, imagens: Path | None, titulo: str, numero="6"):
     pesos = {"Regular": 400, "Italic": 400, "Medium": 500, "SemiBold": 600, "Bold": 700, "ExtraBold": 800}
     alins = {"LeftAlign": "left", "CenterAlign": "center", "RightAlign": "right", "LeftJustified": "justify"}
@@ -758,7 +765,8 @@ def gerar_previa(layout, est, destino: Path, imagens: Path | None, titulo: str, 
             src = (imagens / e["arq"]).resolve() if imagens else None
             ajuste = ("100% 100%" if e.get("escudo") else
                       "contain" if e["arq"] == "brasao.png" else "cover")
-            fundo = (f"background:url('{src.as_uri()}') center/{ajuste} no-repeat"
+            fx, fy = FOCO.get(e["arq"], (50, 50))
+            fundo = (f"background:url('{src.as_uri()}') {fx}% {fy}%/{ajuste} no-repeat"
                      if src and src.exists() else "background:#dcd9cf")
             borda = f"box-shadow:inset 0 0 0 {e['borda']}mm #fff;" if e["borda"] else ""
             if e.get("escudo"):
@@ -808,7 +816,12 @@ def main():
     ap.add_argument("--imagens", type=Path, default=None,
                     help="Pasta com foto1.png, foto2.png, foto3.png, cmila.png, om.png, brasao.png (prévias)")
     ap.add_argument("--modelos", default="ABC")
+    ap.add_argument("--foco", action="append", default=[], metavar="ARQ=X,Y",
+                    help="Ponto focal de uma imagem nas prévias, em %% (ex.: foto1.png=19,50)")
     a = ap.parse_args()
+    for f in a.foco:
+        arq, xy = f.split("=")
+        FOCO[arq] = tuple(float(v) for v in xy.split(","))
     gerar_jsx(a.saida / "ajustar_textos.jsx")
     print(f"Script InDesign: {a.saida / 'ajustar_textos.jsx'}")
     for chave in a.modelos:
