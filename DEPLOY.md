@@ -15,8 +15,13 @@ cartilhas_2028 (privado)                      banco_projetos_2028 (este)
   imagens/cmil, om/  ──┘                                saida/.paginas/*.pdf ─┴─ etl/build_gerador.py
                                                                                    ► site/data/projects.json
                                                                                    ► site/pdfs, site/previews
+                                                                                   ► site/img (fotos do banco)
 ```
 
+- As fotos de cada projeto vêm do **banco de imagens** do `cartilhas_2028`
+  (as mesmas da página da cartilha): o build converte as 3 fotos de cada
+  objeto para WebP em `site/img/<objeto>/` (1280 px para o detalhe e uma
+  versão de 640 px para os cartões), respeitando o ponto focal do catálogo.
 - Cada proposta vira um projeto com **id = Nr Proposta** (o número aparece no
   cartão e no detalhe; o link `#projeto=20270007` abre direto a proposta).
 - O que faltou na geração (brasão ou distintivo ausente, distintivo
@@ -82,7 +87,28 @@ age se existir, **no `cartilhas_2028`**, o segredo `APP_DISPATCH_TOKEN`: um
 *fine-grained token* com acesso ao `banco_projetos_2028` e **Contents:
 Read and write**. Sem o segredo, o app é atualizado pelo agendamento diário.
 
-## 5. Órgão gestor
+## 5. Abertura (vinheta) e brasão
+
+- A vinheta de abertura (brasão em redemoinho líquido → "BANCO DE PROJETOS"
+  → PLOA 2028) toca uma vez por sessão do navegador; o botão **Rever vinheta**
+  repete. Não toca com `?semvinheta`, no modo embutido (`?embed=1`) nem para
+  quem ativou "reduzir movimento" no sistema.
+- O efeito líquido é desenhado em WebGL sobre `site/assets/brasao-hd.webp`;
+  sem WebGL, o brasão entra com um giro simples.
+- `site/assets/brasao-hd.webp` (720 px) e `brasao.webp` (200 px) foram gerados
+  do brasão oficial em alta definição (PSD). Para trocar, substitua os dois
+  arquivos mantendo o fundo transparente.
+
+## 6. Links e estado na URL
+
+- Filtros, busca, ordenação e modo lista ficam na URL
+  (ex.: `?uf=SP&orgao=DEC&vista=lista`), então o link copiado abre a mesma
+  seleção.
+- `#projeto=20270007` abre direto o detalhe; `#projeto=20270007&pdf` abre
+  também a página da cartilha. O botão Voltar do navegador/celular fecha o
+  visor e depois o detalhe.
+
+## 7. Órgão gestor
 
 Vem da coluna **ODS** da planilha Propostas_2028 (normalizada por
 `etl/config/orgao_gestor.json → ods_planilha.normalizar`, ex.: "E M E" →
@@ -92,12 +118,12 @@ por palavra no título seguem `orgao_gestor.json`.
 > `etl/build.py` e `etl/importar_ods.py` são o fluxo da edição 2027 (leitura
 > das cartilhas em PDF) e continuam disponíveis como referência.
 
-## 6. Antes de publicar como edição oficial
+## 8. Antes de publicar como edição oficial
 
 - Esvazie `aviso_edicao` em `etl/config/app.json`.
 - Confira no relatório de build se não restam pendências.
 
-## 7. Testar localmente
+## 9. Testar localmente
 
 Requisitos: Python 3.10+, `poppler-utils` (`pdftoppm`), Node com
 `playwright` (Chromium) e `pip install -r etl/requirements.txt`.
@@ -108,7 +134,7 @@ python3 etl/build_gerador.py --saida ../cartilhas_2028/saida   # monta o site/
 cd site && python3 -m http.server 8000                         # abra http://localhost:8000
 ```
 
-## 8. Solução de problemas
+## 10. Solução de problemas
 
 | Sintoma | Causa provável / solução |
 |---|---|
@@ -117,4 +143,5 @@ cd site && python3 -m http.server 8000                         # abra http://loc
 | Falha em "Baixar o gerador…" | Token vencido ou sem acesso ao `cartilhas_2028`: gere outro e atualize o segredo. |
 | Falha em "Gerar as páginas…" | Veja o log; em geral é coluna renomeada na planilha (aba **SIOPLEx**). |
 | Proposta não aparece | Só entram "Aguardando Cadastramento" e "Emenda Individual"; veja `foraDasCartilhas` no relatório. |
+| Cartões sem foto (fundo verde) | Objeto sem fotos em `banco-de-imagens/objetos/<id>/` no `cartilhas_2028`; o relatório de build lista "objeto …: sem fotos". |
 | Mudança não apareceu | O agendamento roda 1×/dia. Force com Actions → Run workflow, ou configure o disparo instantâneo. |

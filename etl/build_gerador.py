@@ -15,13 +15,14 @@ e grava, no mesmo formato que o app já usa:
   site/data/projects.json    projetos (id = Nr Proposta) com "nr" e "pendencias"
   site/pdfs/<nr>.pdf         PDF da página do projeto
   site/previews/<nr>.jpg     imagem da página para o visor do app
+  site/img/<objeto>/*.webp   fotos do banco de imagens usadas nos cartões e no detalhe
   site/data/build_report.json
 
 Uso:
   python3 gerador/gerar_cartilhas.py                 # no repositório cartilhas_2028
   python3 etl/build_gerador.py --saida /caminho/cartilhas_2028/saida
 
-Requisitos: pdftoppm (poppler-utils).
+Requisitos: pdftoppm (poppler-utils) e Pillow.
 """
 
 import argparse
@@ -34,6 +35,8 @@ from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
+from PIL import Image
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from build import (APP_CFG, SITE_DIR, classify_c_mil_a, classify_orgao_gestor,  # noqa: E402
                    load_config, normalizar_ods, regras_por_titulo)
@@ -45,11 +48,57 @@ NOMES_UO = {
 }
 
 
+# Fotos do banco de imagens: a 1ª abre o detalhe e ilustra o cartão; as
+# demais aparecem como miniaturas no detalhe.
+LARG_DETALHE, LARG_CARTAO, QUALIDADE = 1280, 640, 64
+
+
+def publicar_imagens(objetos, banco: Path, destino: Path):
+    """Converte as fotos de cada objeto para WebP em site/img/<objeto>/.
+
+    Devolve {objeto: {"imagens": [url...], "cartao": url, "foco": [x, y]}}."""
+    catalogo = json.loads((banco / "catalogo.json").read_text(encoding="utf-8"))
+    por_id = {o["id"]: o for o in catalogo["objetos"]}
+    if destino.exists():
+        shutil.rmtree(destino)
+    saida, avisos = {}, []
+    for obj in sorted(objetos):
+        ims = sorted((i for i in por_id.get(obj, {}).get("imagens", [])
+                      if (banco / i["arquivo"]).exists()), key=lambda i: i["arquivo"])
+        if not ims:
+            avisos.append(f"objeto {obj}: sem fotos no banco de imagens")
+            continue
+        pasta = destino / obj
+        pasta.mkdir(parents=True, exist_ok=True)
+        urls = []
+        for n, i in enumerate(ims[:3], 1):
+            src = banco / i["arquivo"]
+            v = hashlib.sha256(src.read_bytes()).hexdigest()[:10]
+            im = Image.open(src).convert("RGB")
+            tamanhos = [(f"{n}.webp", LARG_DETALHE)] + ([("cartao.webp", LARG_CARTAO)] if n == 1 else [])
+            for nome, larg in tamanhos:
+                c = im if im.width <= larg else im.resize((larg, round(im.height * larg / im.width)), Image.LANCZOS)
+                c.save(pasta / nome, "WEBP", quality=QUALIDADE, method=6)
+            urls.append(f"img/{obj}/{n}.webp?v={v}")
+            if n == 1:
+                cartao, foco = f"img/{obj}/cartao.webp?v={v}", i.get("foco")
+        saida[obj] = {"imagens": urls, "cartao": cartao, "foco": foco}
+    return saida, avisos
+
+
+def objeto_da_imagem(texto):
+    """'banco: onibus (1.jpg)' -> 'onibus'."""
+    t = (texto or "").strip()
+    return t.split()[1] if t.startswith("banco:") and len(t.split()) > 1 else None
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--saida", type=Path, required=True,
                     help="Pasta saida/ do gerador (com propostas.json e .paginas/)")
+    ap.add_argument("--banco", type=Path, default=None,
+                    help="Pasta banco-de-imagens/ (padrão: ao lado da pasta saida/)")
     ap.add_argument("--out-dir", type=Path, default=SITE_DIR,
                     help="Pasta do site (recebe data/, pdfs/ e previews/)")
     args = ap.parse_args()
@@ -67,7 +116,14 @@ def main():
             old.unlink()
     data_out.mkdir(parents=True, exist_ok=True)
 
-    projetos, avisos = [], []
+    banco = args.banco or args.saida.parent / "banco-de-imagens"
+    objetos = {o for o in (objeto_da_imagem(g.get("imagens")) for g in gerado["propostas"]) if o}
+    fotos, avisos = publicar_imagens(objetos, banco, args.out_dir / "img") if banco.exists() else ({}, [])
+    if not banco.exists():
+        print(f"  (sem {banco}: projetos ficam sem fotos)")
+    orgao_nomes = {}
+
+    projetos = []
     for g in gerado["propostas"]:
         nr = g["nr"]
         src = args.saida / g["pdf"]
@@ -91,6 +147,9 @@ def main():
                 orgaos.append(e)
 
         cmila = g.get("cMilA") or classify_c_mil_a(g["uf"], g["cidade"], cmila_cfg)
+        if g.get("odsNome"):
+            orgao_nomes.setdefault(orgao, g["odsNome"])
+        foto = fotos.get(objeto_da_imagem(g.get("imagens")), {})
 
         shutil.copyfile(src, pdfs_out / f"{nr}.pdf")
         subprocess.run(["pdftoppm", "-jpeg", "-jpegopt", "quality=72", "-r", "100",
@@ -109,6 +168,7 @@ def main():
             "cMilA": cmila,
             "cMilANome": cmila_cfg["nomes_completos"].get(cmila),
             "omBeneficiada": g["om"],
+            "omSigla": g.get("omSigla") or g["om"],
             "unidadeOrcamentaria": {"codigo": g["uo"], "nome": NOMES_UO.get(g["uo"], "")},
             "acaoOrcamentaria": g["acao"],
             "orgaoGestor": orgao,
@@ -126,7 +186,9 @@ def main():
             "pdfPaginaOriginal": g["pagina"],
             "pdfDownloadUrl": f"pdfs/{nr}.pdf?v={versao}",
             "previewUrl": f"previews/{nr}.jpg?v={versao}",
-            "imagens": g.get("imagens"),
+            "imagens": foto.get("imagens", []),
+            "imagemCartao": foto.get("cartao"),
+            "imagemFoco": foto.get("foco"),
             "pendencias": g.get("pendencias", []),
         })
 
@@ -138,6 +200,8 @@ def main():
         "fonteRepo": APP_CFG.get("repo_dados"),
         "fontes": [{"arquivo": gerado.get("planilha"), "sha": gerado.get("geradoEm")}],
         "totalProjetos": len(projetos),
+        "orgaoNomes": orgao_nomes,
+        "cmilaNomes": cmila_cfg["nomes_completos"],
         "projetos": projetos,
     }
     (data_out / "projects.json").write_text(
@@ -149,6 +213,7 @@ def main():
         "fonte": f"gerador das cartilhas ({gerado.get('planilha')}, gerado em {gerado.get('geradoEm')})",
         "totalProjetos": len(projetos),
         "projetosComPendencias": sum(1 for p in projetos if p["pendencias"]),
+        "objetosComFotos": len(fotos),
         "pendenciasPorTipo": dict(tipos),
         "foraDasCartilhas": gerado.get("fora", []),
         "avisos": avisos,

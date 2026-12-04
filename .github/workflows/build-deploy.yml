@@ -10,7 +10,7 @@ on:
     - cron: "0 9 * * *"   # 09:00 UTC = 06:00 em Brasília
   # Permite rodar manualmente pela aba Actions
   workflow_dispatch:
-  # Disparo remoto pelo repositório de dados (opcional, ver DEPLOY.md seção 5)
+  # Disparo remoto pelo repositório de dados (opcional, ver DEPLOY.md seção 4)
   repository_dispatch:
     types: [cartilhas-atualizadas]
 
