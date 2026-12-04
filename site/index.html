@@ -1054,6 +1054,7 @@ function toast(m){ var t = $("toast"); t.textContent = m; t.classList.add("on");
 /* ---------- eventos ---------- */
 document.addEventListener("click", function(e){
   var el;
+  if(e.target.closest("#mFechar")){ fechar(); return; }
   if((el = e.target.closest("[data-tira]"))){ var k = el.dataset.tira; f[k] = k==="pend" ? false : ""; render(true); return; }
   if(e.target.closest("[data-limpar]")){ limpar(); return; }
   if((el = e.target.closest(".linha-b"))){ var fk = el.dataset.fk; f[fk] = f[fk]===el.dataset.v ? "" : el.dataset.v; render(true); return; }
