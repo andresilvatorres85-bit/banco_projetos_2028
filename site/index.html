@@ -432,8 +432,7 @@ html.embed .btn-vinheta{display:none}
   .btn-filtros{display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 14px;border-radius:12px;background:var(--v700);color:#fff;font-weight:600;font-size:.88rem}
   .btn-filtros em[hidden]{display:none}
   .btn-filtros em{font-style:normal;background:var(--ouro);color:#2b2000;border-radius:99px;min-width:20px;height:20px;display:grid;place-items:center;font-size:.72rem}
-  .panorama{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:12px;margin:0 -16px;padding:0 16px 6px;scrollbar-width:none}
-  .panorama .painel{flex:0 0 86%;scroll-snap-align:start}
+  .panorama{grid-template-columns:1fr;gap:12px}
   .folha{display:block;position:fixed;z-index:55;left:0;right:0;bottom:0;max-height:86vh;overflow:auto;background:var(--bg);border-radius:24px 24px 0 0;padding:10px 16px calc(20px + env(safe-area-inset-bottom));transform:translateY(105%);transition:transform .3s cubic-bezier(.2,.8,.2,1);box-shadow:var(--s3)}
   .folha.aberto{transform:none}
   .folha .alca{width:44px;height:5px;border-radius:99px;background:var(--linha-2);margin:4px auto 14px}
