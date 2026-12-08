@@ -51,10 +51,10 @@ jobs:
           token: ${{ secrets.CARTILHAS_TOKEN }}
           path: dados
 
-      - name: Instalar dependências do sistema (pdftoppm e fonte Carlito)
+      - name: Instalar dependências do sistema (pdftoppm e fontes Carlito e Liberation)
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends poppler-utils fonts-crosextra-carlito
+          sudo apt-get install -y --no-install-recommends poppler-utils fonts-crosextra-carlito fonts-liberation
 
       - name: Configurar Python
         uses: actions/setup-python@v5
@@ -77,6 +77,9 @@ jobs:
 
       - name: Gerar as páginas das cartilhas a partir da planilha
         run: python dados/gerador/gerar_cartilhas.py
+
+      - name: Gerar os espelhos LEXOR das propostas
+        run: python etl/gerar_espelhos.py --planilha dados/Propostas_2028.xlsx --saida dados/saida
 
       - name: Montar os dados do app (projetos, PDFs e pré-visualizações)
         run: python etl/build_gerador.py --saida dados/saida

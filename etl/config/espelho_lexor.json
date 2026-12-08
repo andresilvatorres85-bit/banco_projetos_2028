@@ -1,0 +1,11 @@
+{
+ "_comentario": "Cabeçalho do espelho LEXOR (igual ao CABECALHO de src/lexorUtils.js do App Gestão A4.6). Trocar a cada exercício: quando sair o PLN do PLOA 2028, atualize 'projeto' e 'aviso'.",
+ "cabecalho": {
+  "orgao": "Congresso Nacional",
+  "comissao": "Comissão Mista de Planos, Orçamentos Públicos e Fiscalização",
+  "sistema": "Lexor - Sistemas de Leis Orçamentárias",
+  "projeto": "PLN 24/2026 - Projeto de Lei Orçamentária Anual para 2027",
+  "titulo": "Relatório de espelho de Emendas",
+  "aviso": "Este espelho de emenda estará disponível no Sistema Lexor, para importação, conforme cronograma do PLOA 2027"
+ }
+}

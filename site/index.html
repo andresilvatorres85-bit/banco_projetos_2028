@@ -394,6 +394,7 @@ footer .lema{font-style:italic;color:var(--ouro-2)}
 .visor-topo .btn{height:42px;padding:0 16px}
 .visor-corpo{flex:1;overflow:auto;padding:4px 16px 28px;display:flex;justify-content:center;align-items:flex-start}
 .visor-corpo img{display:block;width:auto;max-width:min(100%,1100px);height:auto;border-radius:6px;background:#fff;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.visor-corpo img.folha-a4{max-width:min(100%,860px)}
 .visor-msg{color:#cfe0d6;margin-top:48px;text-align:center;max-width:420px}
 @media (max-width:640px){.visor-topo .btn span{display:none}}
 /* sem foto: fundo institucional */
@@ -697,7 +698,7 @@ function preparar(d){
       uo: uo.codigo ? uo.codigo+(uo.nome?" – "+uo.nome:"") : "—",
       gnd3:x.gnd3||0, gnd4:x.gnd4||0, total:x.total||0, pagina:x.pdfPaginaOriginal, origem:x.pdfOrigem,
       pend:x.pendencias||[], imgs:ims, cartao:x.imagemCartao||ims[0]||"", foco:x.imagemFoco,
-      pdf:x.pdfDownloadUrl, preview:x.previewUrl};
+      pdf:x.pdfDownloadUrl, preview:x.previewUrl, espelho:x.espelhoPdfUrl, espelhoPreview:x.espelhoPreviewUrl};
     p.tituloF = frase(p.titulo);
     p._busca = sem([p.nr,p.titulo,p.cidade,p.uf,NOMES_UF[p.uf],p.om,p.omSigla,p.orgaos.join(" "),p.acao,p.objetivo].join(" "));
     POR_NR[p.nr] = p;
@@ -964,6 +965,8 @@ function abrir(nr, modo){
         '<div class="acoes">'+
           (p.pdf ? '<a class="btn btn-ouro" href="'+esc(p.pdf)+'" download="'+p.nr+'.pdf" target="_blank" rel="noopener" data-baixar="'+p.nr+'">'+ico("baixar")+'Baixar a página do projeto (PDF)</a>' : '')+
           (p.preview||p.pdf ? '<button class="btn btn-sec" type="button" data-visor="'+p.nr+'">'+ico("olho")+'Ver página da cartilha'+(p.pagina?' · pág. '+p.pagina:'')+'</button>' : '')+
+          (p.espelhoPreview||p.espelho ? '<button class="btn btn-sec" type="button" data-visor="'+p.nr+'" data-tipo="espelho">'+ico("olho")+'Ver espelho LEXOR</button>' : '')+
+          (p.espelho ? '<a class="btn btn-sec" href="'+esc(p.espelho)+'" download="espelho-'+p.nr+'.pdf" target="_blank" rel="noopener" data-baixar="'+p.nr+'" data-tipo="espelho">'+ico("baixar")+'Baixar o espelho LEXOR (PDF)</a>' : '')+
           '<button class="btn btn-sec" type="button" data-link="'+p.nr+'">'+ico("link")+'Copiar link do projeto</button></div>'+
         (p.origem ? '<p class="fonte-pag">Fonte: '+esc(p.origem)+(p.pagina?', página '+p.pagina:'')+'. O PDF traz só a página deste projeto.</p>' : '')+
         pend+
@@ -976,6 +979,7 @@ function abrir(nr, modo){
     if(jaAberto) history.replaceState(null,"",h); else { history.pushState(null,"",h); empilhado = true; }
   }
   if(emModoApp() && p.pdf) prefetchPdf(nr);   /* deixa o PDF pronto para o botão Baixar */
+  if(emModoApp() && p.espelho) prefetchPdf(nr, "espelho");
   $("mFechar").focus({preventScroll:true});
 }
 function fecharSo(){
@@ -997,43 +1001,53 @@ function emModoApp(){
   return (window.matchMedia && matchMedia("(display-mode: standalone)").matches) ||
          window.navigator.standalone === true || /[?&]modoapp/.test(location.search);
 }
-function blobDownload(blob, nr){
+/* tipo: "espelho" (espelho LEXOR) ou vazio (página da cartilha) */
+function docPdf(p, tipo){
+  return tipo==="espelho"
+    ? {url:p.espelho, preview:p.espelhoPreview, arq:"espelho-"+p.nr+".pdf", nome:"espelho LEXOR", hash:"&espelho"}
+    : {url:p.pdf, preview:p.preview, arq:p.nr+".pdf", nome:"página do projeto", hash:"&pdf"};
+}
+function blobDownload(blob, arq){
   var u = URL.createObjectURL(blob), a = document.createElement("a");
-  a.href = u; a.download = nr+".pdf"; document.body.appendChild(a); a.click();
+  a.href = u; a.download = arq; document.body.appendChild(a); a.click();
   setTimeout(function(){ URL.revokeObjectURL(u); a.remove(); }, 5000);
 }
 var cachePdfs = {};
-function prefetchPdf(nr){
-  var p = POR_NR[nr]; if(!p || !p.pdf) return Promise.reject(new Error("sem PDF"));
-  if(!cachePdfs[nr]) cachePdfs[nr] = fetch(p.pdf).then(function(r){ if(!r.ok) throw new Error("HTTP "+r.status); return r.blob(); })
-    .catch(function(e){ delete cachePdfs[nr]; throw e; });
-  return cachePdfs[nr];
+function prefetchPdf(nr, tipo){
+  var p = POR_NR[nr], d = p && docPdf(p, tipo), k = nr+"|"+(tipo||"");
+  if(!d || !d.url) return Promise.reject(new Error("sem PDF"));
+  if(!cachePdfs[k]) cachePdfs[k] = fetch(d.url).then(function(r){ if(!r.ok) throw new Error("HTTP "+r.status); return r.blob(); })
+    .catch(function(e){ delete cachePdfs[k]; throw e; });
+  return cachePdfs[k];
 }
 /* 1º folha de compartilhamento nativa; 2º download direto; 3º nova aba */
-function baixarPdf(nr){
+function baixarPdf(nr, tipo){
   var p = POR_NR[nr]; if(!p) return;
-  prefetchPdf(nr).then(function(blob){
-    var arq = null; try{ arq = new File([blob], nr+".pdf", {type:"application/pdf"}); }catch(_){}
+  var d = docPdf(p, tipo);
+  prefetchPdf(nr, tipo).then(function(blob){
+    var arq = null; try{ arq = new File([blob], d.arq, {type:"application/pdf"}); }catch(_){}
     if(arq && navigator.share && navigator.canShare && navigator.canShare({files:[arq]})){
-      navigator.share({files:[arq], title:p.tituloF}).catch(function(err){ if(!err || err.name!=="AbortError") blobDownload(blob, nr); });
+      navigator.share({files:[arq], title:p.tituloF}).catch(function(err){ if(!err || err.name!=="AbortError") blobDownload(blob, d.arq); });
       return;
     }
-    blobDownload(blob, nr);
-  }).catch(function(){ window.open(p.pdf, "_blank", "noopener"); });
+    blobDownload(blob, d.arq);
+  }).catch(function(){ window.open(d.url, "_blank", "noopener"); });
 }
 var visorEmpilhado = false;
-function abrirVisor(nr, modo){
+function abrirVisor(nr, modo, tipo){
   var p = POR_NR[nr]; if(!p) return;
-  $("visorTitulo").textContent = "Nº "+p.nr+" · "+p.tituloF;
-  var bx = $("visorBaixar"); bx.hidden = !p.pdf;
-  if(p.pdf){ bx.href = p.pdf; bx.setAttribute("download", p.nr+".pdf"); bx.setAttribute("data-baixar", p.nr); }
-  var corpo = $("visorCorpo"); corpo.innerHTML = '<p class="visor-msg">Carregando a página do projeto…</p>';
-  var im = new Image(); im.alt = "Página do projeto na cartilha";
+  var d = docPdf(p, tipo), esp = tipo==="espelho";
+  $("visorTitulo").textContent = (esp?"Espelho LEXOR · ":"")+"Nº "+p.nr+" · "+p.tituloF;
+  var bx = $("visorBaixar"); bx.hidden = !d.url;
+  if(d.url){ bx.href = d.url; bx.setAttribute("download", d.arq); bx.setAttribute("data-baixar", p.nr); bx.setAttribute("data-tipo", tipo||""); }
+  var corpo = $("visorCorpo"); corpo.innerHTML = '<p class="visor-msg">Carregando '+(esp?'o espelho LEXOR':'a página do projeto')+'…</p>';
+  var im = new Image(); im.alt = esp ? "Espelho LEXOR da proposta" : "Página do projeto na cartilha";
+  if(esp) im.className = "folha-a4";
   im.onload = function(){ corpo.innerHTML = ""; corpo.appendChild(im); };
-  im.onerror = function(){ corpo.innerHTML = '<p class="visor-msg">Não foi possível mostrar a página. Use o botão Baixar PDF.</p>'; };
-  im.src = p.preview || p.pdf;
+  im.onerror = function(){ corpo.innerHTML = '<p class="visor-msg">Não foi possível mostrar '+(esp?'o espelho':'a página')+'. Use o botão Baixar PDF.</p>'; };
+  im.src = d.preview || d.url;
   $("visor").classList.add("aberto"); $("visorFechar").focus({preventScroll:true});
-  if(modo!=="historico"){ history.pushState(null,"",location.pathname+location.search+"#projeto="+nr+"&pdf"); visorEmpilhado = true; }
+  if(modo!=="historico"){ history.pushState(null,"",location.pathname+location.search+"#projeto="+nr+d.hash); visorEmpilhado = true; }
 }
 function fecharVisorSo(){ $("visor").classList.remove("aberto"); }
 function fecharVisor(){
@@ -1057,8 +1071,8 @@ document.addEventListener("click", function(e){
   if((el = e.target.closest("[data-tira]"))){ var k = el.dataset.tira; f[k] = k==="pend" ? false : ""; render(true); return; }
   if(e.target.closest("[data-limpar]")){ limpar(); return; }
   if((el = e.target.closest(".linha-b"))){ var fk = el.dataset.fk; f[fk] = f[fk]===el.dataset.v ? "" : el.dataset.v; render(true); return; }
-  if((el = e.target.closest("[data-baixar]"))){ if(emModoApp()){ e.preventDefault(); baixarPdf(el.dataset.baixar); } return; }
-  if((el = e.target.closest("[data-visor]"))){ abrirVisor(el.dataset.visor); return; }
+  if((el = e.target.closest("[data-baixar]"))){ if(emModoApp()){ e.preventDefault(); baixarPdf(el.dataset.baixar, el.dataset.tipo); } return; }
+  if((el = e.target.closest("[data-visor]"))){ abrirVisor(el.dataset.visor, null, el.dataset.tipo); return; }
   if((el = e.target.closest("[data-nav]"))){ if(el.dataset.nav) abrir(el.dataset.nav); return; }
   if((el = e.target.closest("[data-img]"))){ trocaImg(+el.dataset.img); return; }
   if((el = e.target.closest("[data-copiar]"))){ try{ navigator.clipboard.writeText(el.dataset.copiar); }catch(_){}; toast("Nº "+el.dataset.copiar+" copiado"); return; }
@@ -1089,10 +1103,10 @@ $("ordenar").addEventListener("change", function(){ ordem = this.value; render()
 $("visorFechar").addEventListener("click", fecharVisor);
 addEventListener("popstate", function(){
   lerURL(); render();
-  var m = location.hash.match(/^#projeto=([^&]+)(&pdf)?$/), nr = m ? decodeURIComponent(m[1]) : null;
+  var m = location.hash.match(/^#projeto=([^&]+)&?(pdf|espelho)?$/), nr = m ? decodeURIComponent(m[1]) : null;
   if(nr && POR_NR[nr]){
     if(!atual || atual.nr!==nr) abrir(nr, "historico");
-    if(m[2]) abrirVisor(nr, "historico"); else { visorEmpilhado = false; fecharVisorSo(); }
+    if(m[2]) abrirVisor(nr, "historico", m[2]); else { visorEmpilhado = false; fecharVisorSo(); }
   } else { empilhado = false; visorEmpilhado = false; fecharSo(); }
 });
 $("btnMais").addEventListener("click", function(){ limite += 24; atualizaResultados(filtrar()); });
@@ -1143,10 +1157,10 @@ function iniciar(){
       if(d.exercicio) $("rodapeAno").textContent = d.exercicio;
       if(d.geradoEm) $("atualizado").textContent = int.format(P.length)+" projetos · dados de "+new Date(d.geradoEm).toLocaleDateString("pt-BR");
       lerURL(); montaAtalhos(); render(true);
-      var m = location.hash.match(/^#projeto=([^&]+)(&pdf)?$/), nr = m ? decodeURIComponent(m[1]) : null;
+      var m = location.hash.match(/^#projeto=([^&]+)&?(pdf|espelho)?$/), nr = m ? decodeURIComponent(m[1]) : null;
       if(nr && POR_NR[nr]){
         history.replaceState(null,"",location.pathname+location.search);   /* fechar volta para a lista */
-        abrir(nr); if(m[2]) abrirVisor(nr);
+        abrir(nr); if(m[2]) abrirVisor(nr, null, m[2]);
       }
     })
     .catch(function(err){

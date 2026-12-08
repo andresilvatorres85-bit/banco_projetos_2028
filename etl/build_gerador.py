@@ -15,6 +15,8 @@ e grava, no mesmo formato que o app já usa:
   site/data/projects.json    projetos (id = Nr Proposta) com "nr" e "pendencias"
   site/pdfs/<nr>.pdf         PDF da página do projeto
   site/previews/<nr>.jpg     imagem da página para o visor do app
+  site/espelhos/<nr>.pdf     espelho LEXOR da proposta (de etl/gerar_espelhos.py, se houver)
+  site/espelhos/<nr>.jpg     imagem do espelho para o visor do app
   site/img/<objeto>/*.webp   fotos do banco de imagens usadas nos cartões e no detalhe
   site/data/build_report.json
 
@@ -86,6 +88,24 @@ def publicar_imagens(objetos, banco: Path, destino: Path):
     return saida, avisos
 
 
+def imagem_do_espelho(pdf: Path, jpg: Path):
+    """Imagem do espelho para o visor: as folhas uma abaixo da outra."""
+    tmp = jpg.with_name(jpg.stem + "-pag")
+    subprocess.run(["pdftoppm", "-png", "-r", "130", str(pdf), str(tmp)], check=True)
+    folhas = sorted(jpg.parent.glob(tmp.name + "-*.png"))
+    ims = [Image.open(f).convert("RGB") for f in folhas]
+    sep = 16
+    tela = Image.new("RGB", (max(i.width for i in ims), sum(i.height for i in ims) + sep * (len(ims) - 1)),
+                     (90, 96, 92))
+    y = 0
+    for im in ims:
+        tela.paste(im, (0, y))
+        y += im.height + sep
+    tela.save(jpg, "JPEG", quality=80, optimize=True)
+    for f in folhas:
+        f.unlink()
+
+
 def objeto_da_imagem(texto):
     """'banco: onibus (1.jpg)' -> 'onibus'."""
     t = (texto or "").strip()
@@ -110,7 +130,8 @@ def main():
     orgao_cfg, cmila_cfg = load_config()
 
     pdfs_out, data_out, previews_out = (args.out_dir / d for d in ("pdfs", "data", "previews"))
-    for pasta, padrao in ((pdfs_out, "*.pdf"), (previews_out, "*.jpg")):
+    espelhos_in, espelhos_out = args.saida / ".espelhos", args.out_dir / "espelhos"
+    for pasta, padrao in ((pdfs_out, "*.pdf"), (previews_out, "*.jpg"), (espelhos_out, "*")):
         pasta.mkdir(parents=True, exist_ok=True)
         for old in pasta.glob(padrao):
             old.unlink()
@@ -122,6 +143,7 @@ def main():
     if not banco.exists():
         print(f"  (sem {banco}: projetos ficam sem fotos)")
     orgao_nomes = {}
+    sem_espelho = []
 
     projetos = []
     for g in gerado["propostas"]:
@@ -158,6 +180,19 @@ def main():
         # Versão pelo conteúdo: página alterada => URL nova (sem cache antigo).
         versao = hashlib.sha256((pdfs_out / f"{nr}.pdf").read_bytes()).hexdigest()[:12]
 
+        # Espelho LEXOR (etl/gerar_espelhos.py): PDF A4 + imagem da 1ª folha para o visor.
+        espelho = {}
+        esp_src = espelhos_in / f"{nr}.pdf"
+        if esp_src.exists():
+            shutil.copyfile(esp_src, espelhos_out / f"{nr}.pdf")
+            imagem_do_espelho(espelhos_out / f"{nr}.pdf", espelhos_out / f"{nr}.jpg")
+            # versão pelo conteúdo da folha (URL nova quando o espelho muda)
+            v_esp = hashlib.sha256((espelhos_out / f"{nr}.jpg").read_bytes()).hexdigest()[:12]
+            espelho = {"espelhoPdfUrl": f"espelhos/{nr}.pdf?v={v_esp}",
+                       "espelhoPreviewUrl": f"espelhos/{nr}.jpg?v={v_esp}"}
+        elif espelhos_in.exists():
+            sem_espelho.append(nr)
+
         projetos.append({
             "id": nr,
             "nr": nr,
@@ -186,6 +221,7 @@ def main():
             "pdfPaginaOriginal": g["pagina"],
             "pdfDownloadUrl": f"pdfs/{nr}.pdf?v={versao}",
             "previewUrl": f"previews/{nr}.jpg?v={versao}",
+            **espelho,
             "imagens": foto.get("imagens", []),
             "imagemCartao": foto.get("cartao"),
             "imagemFoco": foto.get("foco"),
@@ -214,6 +250,8 @@ def main():
         "totalProjetos": len(projetos),
         "projetosComPendencias": sum(1 for p in projetos if p["pendencias"]),
         "objetosComFotos": len(fotos),
+        "projetosComEspelho": sum(1 for p in projetos if p.get("espelhoPdfUrl")),
+        "semEspelho": sem_espelho,
         "pendenciasPorTipo": dict(tipos),
         "foraDasCartilhas": gerado.get("fora", []),
         "avisos": avisos,
