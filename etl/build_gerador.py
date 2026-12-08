@@ -88,6 +88,19 @@ def publicar_imagens(objetos, banco: Path, destino: Path):
     return saida, avisos
 
 
+def publicar_brasao(src: Path, destino: Path, cache: dict):
+    """Distintivo da OM (PNG do gerador) -> site/img/om/<hash>.webp, 160 px de altura."""
+    if src not in cache:
+        dados = src.read_bytes()
+        nome = hashlib.sha256(dados).hexdigest()[:12] + ".webp"
+        destino.mkdir(parents=True, exist_ok=True)
+        im = Image.open(src).convert("RGBA")
+        im.thumbnail((160, 160), Image.LANCZOS)
+        im.save(destino / nome, "WEBP", quality=85, method=6)
+        cache[src] = f"img/om/{nome}"
+    return cache[src]
+
+
 def imagem_do_espelho(pdf: Path, jpg: Path):
     """Imagem do espelho para o visor: as folhas uma abaixo da outra."""
     tmp = jpg.with_name(jpg.stem + "-pag")
@@ -144,6 +157,7 @@ def main():
         print(f"  (sem {banco}: projetos ficam sem fotos)")
     orgao_nomes = {}
     sem_espelho = []
+    brasoes = {}
 
     projetos = []
     for g in gerado["propostas"]:
@@ -174,6 +188,9 @@ def main():
         foto = fotos.get(objeto_da_imagem(g.get("imagens")), {})
 
         shutil.copyfile(src, pdfs_out / f"{nr}.pdf")
+        brasao = g.get("brasaoOm") and args.saida / g["brasaoOm"]
+        brasao_url = publicar_brasao(brasao, args.out_dir / "img" / "om", brasoes) \
+            if brasao and brasao.exists() else None
         subprocess.run(["pdftoppm", "-jpeg", "-jpegopt", "quality=72", "-r", "100",
                         "-singlefile", str(pdfs_out / f"{nr}.pdf"), str(previews_out / nr)],
                        check=True)
@@ -204,6 +221,7 @@ def main():
             "cMilANome": cmila_cfg["nomes_completos"].get(cmila),
             "omBeneficiada": g["om"],
             "omSigla": g.get("omSigla") or g["om"],
+            "omBrasao": brasao_url,
             "unidadeOrcamentaria": {"codigo": g["uo"], "nome": NOMES_UO.get(g["uo"], "")},
             "acaoOrcamentaria": g["acao"],
             "orgaoGestor": orgao,

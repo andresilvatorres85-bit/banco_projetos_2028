@@ -365,6 +365,8 @@ footer .lema{font-style:italic;color:var(--ouro-2)}
 .bloco p{font-size:1rem;line-height:1.6}
 .bloco.om{display:flex;gap:14px;align-items:center}
 .bloco.om .esc{width:46px;height:56px;border-radius:10px 10px 22px 22px;background:var(--v100);display:grid;place-items:center;color:var(--v500);flex:none}
+.bloco.om .esc.com-brasao{width:64px;height:72px;background:none;border-radius:0}
+.bloco.om .esc.com-brasao img{max-width:100%;max-height:100%;object-fit:contain;display:block}
 .bloco.om strong{display:block;font-size:1rem}
 .bloco.om small{color:var(--tx-3)}
 .ficha{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--linha);border:1px solid var(--linha);border-radius:var(--r-m);overflow:hidden}
@@ -692,7 +694,7 @@ function preparar(d){
   P = (d.projetos||[]).map(function(x){
     var uo = x.unidadeOrcamentaria || {}, ims = x.imagens || [];
     var p = {nr:String(x.nr||x.id), titulo:x.titulo||"", objetivo:x.objetivo, cidade:x.cidade, uf:x.uf,
-      cMilA:x.cMilA, cMilANome:x.cMilANome, om:x.omBeneficiada, omSigla:x.omSigla||x.omBeneficiada,
+      cMilA:x.cMilA, cMilANome:x.cMilANome, om:x.omBeneficiada, omSigla:x.omSigla||x.omBeneficiada, omBrasao:x.omBrasao,
       orgao:x.orgaoGestor, orgaos:x.orgaosGestores||[x.orgaoGestor], orgaoOk:x.orgaoGestorConfirmado!==false, orgaoFonte:x.orgaoGestorFonte,
       acao:x.acaoOrcamentaria, mod:x.modalidadeAplicacao, funcao:x.funcao, subfuncao:x.subfuncao, programa:x.programa,
       uo: uo.codigo ? uo.codigo+(uo.nome?" – "+uo.nome:"") : "—",
@@ -935,7 +937,7 @@ function abrir(nr, modo){
       p.pend.map(function(x){ var tx = x.texto.charAt(0).toUpperCase()+x.texto.slice(1);
         return '<li><b>'+esc({brasao:"Brasão",imagem:"Imagem",dados:"Dados",valor:"Valores",texto:"Texto"}[x.tipo]||x.tipo)+'</b><span>'+esc(tx)+'</span></li>'; }).join("")+
       '</ul><small>A página foi gerada assim mesmo e será atualizada quando o item for enviado ou corrigido.</small></div>'
-    : '<div class="ok-pend">'+ico("ok")+'Página completa, sem pendências</div>';
+    : '';
   $("modal").innerHTML =
     '<div class="m-hero'+(ims[0]?'':' sem-foto')+'" id="mHero" '+(ims[0]?fundo(p,ims[0]):'')+'>'+
       '<div class="ctrl"><div><button class="circ" type="button" data-nav="'+(ant?ant.nr:"")+'" aria-label="Projeto anterior"'+(ant?"":" disabled")+'>'+ico("esq")+'</button>'+
@@ -949,7 +951,7 @@ function abrir(nr, modo){
     '<div class="m-corpo">'+
       '<div class="m-col">'+
         '<div class="bloco"><h4>Objetivo</h4><p>'+esc(p.objetivo||"—")+'</p></div>'+
-        '<div class="bloco om"><span class="esc">'+ico("escudo")+'</span><div><h4 style="margin-bottom:2px">OM beneficiada</h4><strong>'+esc(p.om)+'</strong></div></div>'+
+        '<div class="bloco om"><span class="esc'+(p.omBrasao?' com-brasao':'')+'">'+(p.omBrasao?'<img src="'+esc(p.omBrasao)+'" alt="Distintivo da '+esc(p.omSigla)+'" loading="lazy">':ico("escudo"))+'</span><div><h4 style="margin-bottom:2px">OM beneficiada</h4><strong>'+esc(p.om)+'</strong></div></div>'+
         '<dl class="ficha">'+
           '<div><dt>Ação</dt><dd>'+esc(p.acao)+'</dd></div><div><dt>Modalidade</dt><dd>'+esc(p.mod)+'</dd></div><div><dt>Função</dt><dd>'+esc(p.funcao)+'</dd></div>'+
           '<div><dt>Subfunção</dt><dd>'+esc(p.subfuncao)+'</dd></div><div><dt>Programa</dt><dd>'+esc(p.programa)+'</dd></div><div><dt>Órgão gestor</dt><dd>'+esc(p.orgaos.join(" · "))+(p.orgaoOk?"":" ⚠")+
