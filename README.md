@@ -25,6 +25,11 @@ projeto em [`docs/especificacao-cartilha.md`](docs/especificacao-cartilha.md).
   demais.
 - **Página de detalhe** com todos os campos extraídos (objetivo, unidade
   orçamentária, função/subfunção/programa, GND3/GND4/total).
+- **Espelho LEXOR de cada proposta** (visualização e download em PDF no
+  detalhe do projeto), no mesmo layout do "Relatório de espelho de Emendas"
+  da aba LEXOR do App Gestão A4.6. Gerado por `etl/gerar_espelhos.py` a
+  partir da planilha; tabela de ações em `etl/config/lexor_acoes.json` e
+  cabeçalho (PLN/PLOA) em `etl/config/espelho_lexor.json`.
 - **Download e visualização do PDF da página do projeto** (não da cartilha
   inteira), inclusive no app instalado na tela de início.
 - Filtros e projeto aberto refletidos na URL (links compartilháveis); modo
