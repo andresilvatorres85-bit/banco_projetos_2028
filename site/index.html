@@ -963,10 +963,8 @@ function abrir(nr, modo){
           '<div class="gnds"><div><i style="background:var(--custeio)"></i>GND 3 · custeio<strong>'+brl.format(p.gnd3)+'</strong></div>'+
           '<div><i style="background:var(--invest)"></i>GND 4 · investimento<strong>'+brl.format(p.gnd4)+'</strong></div></div></div>'+
         '<div class="acoes">'+
-          (p.pdf ? '<a class="btn btn-ouro" href="'+esc(p.pdf)+'" download="'+p.nr+'.pdf" target="_blank" rel="noopener" data-baixar="'+p.nr+'">'+ico("baixar")+'Baixar a página do projeto (PDF)</a>' : '')+
-          (p.preview||p.pdf ? '<button class="btn btn-sec" type="button" data-visor="'+p.nr+'">'+ico("olho")+'Ver página da cartilha'+(p.pagina?' · pág. '+p.pagina:'')+'</button>' : '')+
-          (p.espelhoPreview||p.espelho ? '<button class="btn btn-sec" type="button" data-visor="'+p.nr+'" data-tipo="espelho">'+ico("olho")+'Ver espelho LEXOR</button>' : '')+
-          (p.espelho ? '<a class="btn btn-sec" href="'+esc(p.espelho)+'" download="espelho-'+p.nr+'.pdf" target="_blank" rel="noopener" data-baixar="'+p.nr+'" data-tipo="espelho">'+ico("baixar")+'Baixar o espelho LEXOR (PDF)</a>' : '')+
+          (p.preview||p.pdf ? '<button class="btn btn-sec" type="button" data-visor="'+p.nr+'">'+ico("olho")+'Página da cartilha</button>' : '')+
+          (p.espelhoPreview||p.espelho ? '<button class="btn btn-sec" type="button" data-visor="'+p.nr+'" data-tipo="espelho">'+ico("olho")+'Espelho LEXOR</button>' : '')+
           '<button class="btn btn-sec" type="button" data-link="'+p.nr+'">'+ico("link")+'Copiar link do projeto</button></div>'+
         (p.origem ? '<p class="fonte-pag">Fonte: '+esc(p.origem)+(p.pagina?', página '+p.pagina:'')+'. O PDF traz só a página deste projeto.</p>' : '')+
         pend+
