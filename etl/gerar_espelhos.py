@@ -415,6 +415,8 @@ def main():
 
     acoes = json.loads((CFG / "lexor_acoes.json").read_text(encoding="utf-8"))
     cab = json.loads((CFG / "espelho_lexor.json").read_text(encoding="utf-8"))["cabecalho"]
+    ano = json.loads((CFG / "app.json").read_text(encoding="utf-8"))["exercicio"]  # ano de referência do PLOA
+    cab = {k: str(v).replace("{ano}", str(ano)) for k, v in cab.items()}
     props = ler_propostas(a.planilha, acoes)
     arq = a.saida / "propostas.json"
     nrs = a.nr or [g["nr"] for g in json.loads(arq.read_text(encoding="utf-8"))["propostas"]]
